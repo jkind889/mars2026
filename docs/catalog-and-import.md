@@ -7,10 +7,11 @@ variants, and the operational import of poster records and preview images.
 
 Primary files:
 
+- `mars2026/app/page.tsx` and `mars2026/components/wall/`
+- `mars2026/lib/wall-catalog.ts`, `wall-geometry.ts`, and `save-preview.ts`
 - `mars2026/app/archive/page.tsx`
 - `mars2026/components/archive-list.tsx`
 - `mars2026/app/posters/[slug]/page.tsx`
-- `mars2026/components/variantpicker.tsx`
 - `mars2026/scripts/import-posters.mjs`
 - `mars2026/data/posters.json`
 
@@ -21,10 +22,20 @@ by `sort_order` and then newest `created_at`. The client-side archive list adds
 search, list/grid switching, and image preview without issuing more queries.
 `/shop` permanently redirects to `/archive`.
 
-The poster detail route loads one active poster by slug, followed by its active
-variants ordered by price. A `?variant=<id>` query can choose the initial variant
-when that identifier belongs to the loaded poster. Selecting **Add to cart**
-stores only the variant identifier; see [Cart](cart.md).
+The homepage, poster detail route and cart share a wall. A single server query
+loads the active catalog with active variants sorted by price, retaining posters
+without a purchasable size. Dragging and zooming move the visible tiles. The
+browser history API changes the current view without discarding the wall position.
+The archive remains available from the wall menu for searching and list browsing.
+
+The wall uses 480px thumbnails and 1200px previews rendered from the project's
+public `poster-preview-images` bucket. **Save image** makes a JPEG from the
+preview. Only upload display copies to the public bucket. Resizing an image
+does not make the original public object private.
+
+A direct `/posters/<slug>?variant=<id>` link opens the viewer with that size
+selected if it belongs to the poster. Selecting **Add to cart** stores only the
+variant identifier and quantity. See [Cart](cart.md).
 
 ## Import manifest
 

@@ -8,7 +8,9 @@ not own product names, availability, or prices.
 Primary files:
 
 - `mars2026/components/cart-provider.tsx`
-- `mars2026/components/variantpicker.tsx`
+- `mars2026/lib/cart-items.ts`
+- `mars2026/components/wall/poster-viewer.tsx`
+- `mars2026/components/wall/wall-cart.tsx`
 - `mars2026/app/cart/page.tsx`
 - `mars2026/components/checkout-success-cart-cleanup.tsx`
 
@@ -28,18 +30,20 @@ usable for the current page lifetime.
 
 ## Cart page flow
 
-After hydration, `/cart` queries active variants and their active parent posters
-from Supabase. This supplies current labels, images, currency, price, and
-availability. Missing variants are shown as unavailable and block checkout until
-removed. The displayed subtotal is only a preview; the checkout API reloads and
-validates all values server-side.
+The cart starts with the wall's server-rendered catalog and rechecks active
+sizes and prices when opened after a minute or when the window regains focus.
+Changing a print to a size already in the cart combines the quantities. Missing
+variants block checkout until removed. The checkout API independently validates
+all prices and availability.
 
-The route-protection proxy currently treats `/cart` as authenticated, so an
-anonymous navigation is redirected to `/auth/login?returnTo=/cart`.
+Visitors can review their local selections directly on the wall before signing
+in. Direct requests to `/cart` and anonymous checkout attempts lead to sign-in
+with `/cart` as the return path.
 
 ## Starting checkout
 
-The page creates a UUID checkout-attempt identifier and posts it with
+The provider keeps a UUID checkout-attempt identifier even when the cart closes.
+The checkout button posts it with
 `variantId`/`quantity` rows to `/api/checkout`. The identifier is reused for
 retries until the cart changes or the API explicitly asks the client to reset
 it. This is the browser half of checkout idempotency; the server behavior is in

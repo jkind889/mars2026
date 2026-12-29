@@ -69,7 +69,9 @@ export async function updateSession(request: NextRequest) {
       : request.nextUrl.pathname.startsWith(path),
   );
 
-  if (!user && !isPublicPath) {
+  // The checkout handler authenticates the buyer and returns a JSON 401
+  // with the cart return URL. Redirecting the POST here would hide that URL.
+  if (!user && !isPublicPath && request.nextUrl.pathname !== "/api/checkout") {
     const loginUrl = request.nextUrl.clone();
     const returnTo = returnToForRequest(
       request.nextUrl.pathname,

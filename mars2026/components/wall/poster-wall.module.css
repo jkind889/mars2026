@@ -1,0 +1,144 @@
+.gallery, .message {
+  --edge: clamp(16px, 2.6vw, 42px);
+  --paper: #f7f7ff;
+  --ink: #08091a;
+  --soft: #b6b9d3;
+  --line: #ffffff2e;
+  position: relative;
+  isolation: isolate;
+  height: 100svh;
+  height: 100dvh;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 42%, #141735, var(--ink) 75%);
+  color: var(--paper);
+  font: 15px/1.25 "Helvetica Neue", Arial, sans-serif;
+  color-scheme: dark;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.message { display: grid; place-content: center; text-align: center; gap: 20px }
+.message a { text-decoration: underline }
+.gallery :focus-visible { outline: 3px solid #9bcaff; outline-offset: 3px }
+.header {
+  position: absolute;
+  inset: max(var(--edge),env(safe-area-inset-top)) var(--edge) auto;
+  display: flex;
+  z-index: 5;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.header > * { pointer-events: auto }
+.header button, .viewer button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  border-radius: 40px;
+  touch-action: manipulation;
+}
+.gallery button:disabled { cursor: default; opacity: .56 }
+.identity { display: flex; gap: 6px; align-items: center }
+.header .brand {
+  font: bold clamp(40px, 4vw, 46px)/.8 Arial, sans-serif;
+  letter-spacing: -.125em;
+  gap: 6px;
+  padding: 0 4px 6px 0;
+  text-shadow: 0 2px 16px #03051988;
+}
+.brand svg { align-self: flex-start; margin-top: 3px }
+.menuButton { width: 42px; margin-left: -10px; filter: drop-shadow(0 1px 5px #08091a) }
+.menu {
+  width: min(310px, 85vw);
+  margin: max(var(--edge),env(safe-area-inset-top)) var(--edge);
+  color: var(--paper);
+  background: #090b20ee;
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  padding: 12px 22px 24px;
+  backdrop-filter: blur(28px);
+}
+.menu::backdrop { background: #06071870 }
+.menu nav { display: flex; flex-direction: column; align-items: flex-start }
+.menu button { margin-bottom: 10px; width: 44px; margin-left: -10px }
+.menu a { display: block; width: 100%; padding-block: 10px; font-size: 23px; letter-spacing: -.04em }
+.menu a:last-child { color: var(--soft); font-size: 17px; margin-top: 16px }
+.menu a:hover { text-decoration: underline }
+.bag, .back, .previous, .next, .unzoom {
+  color: white;
+  background: #0c0d20cd;
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 20px #05041b21;
+  backdrop-filter: blur(22px);
+  font-size: 14px;
+  font-weight: 500;
+}
+.bag { padding: 0 12px }
+.header .back { padding: 0 17px 0 10px; gap: 3px }
+.bag b { display: grid; place-items: center; background: var(--paper); color: var(--ink); font-size: 12px; min-width: 21px; height: 21px; border-radius: 20px; padding: 0 4px }
+.position, .cartTitle { position: absolute; left: 50%; transform: translateX(-50%); font-variant-numeric: tabular-nums }
+.position { font-size: 14px; color: var(--soft) }
+.cartTitle { font-size: 19px; font-weight: 500 }
+.viewer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: calc(max(var(--edge),env(safe-area-inset-top)) + 58px) var(--edge) max(28px,env(safe-area-inset-bottom));
+}
+.stage { container-type: size; flex: 1; display: grid; place-items: center; width: 100%; min-height: 0; position: relative }
+.viewer .art { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; touch-action: none; cursor: zoom-in }
+.art img {
+  max-width: 100%;
+  max-height: 100%;
+  width: min(100cqw, calc(var(--aspect, .742) * 100cqh));
+  aspect-ratio: var(--aspect, .742);
+  height: auto;
+  object-fit: contain;
+  background: center / contain no-repeat;
+  box-shadow: 0 10px 48px #0005;
+  pointer-events: none;
+  transition: scale .35s cubic-bezier(.2,.8,.18,1);
+}
+.viewer[data-zoomed=true] { z-index: 7; background: var(--ink); padding: 0 }
+.viewer[data-zoomed=true] .art { cursor: zoom-out }
+.viewer[data-zoomed=true] img { scale: 2; box-shadow: none }
+.previous, .next, .unzoom { position: absolute; z-index: 1; width: 44px }
+.previous { left: 0 }
+.next { right: 0 }
+.unzoom { top: max(var(--edge),env(safe-area-inset-top)); right: var(--edge) }
+.info { width: min(100%, 410px); text-align: center; padding-top: 18px; animation: enter .38s ease-out }
+.info h1 { font-size: clamp(21px, 2.2vw, 29px); font-weight: 500; line-height: 1.1; letter-spacing: -.045em; overflow-wrap: anywhere }
+.description { max-height: 8dvh; overflow: auto; margin-top: 7px; color: var(--soft); font-size: 14px; user-select: text }
+.sizes { margin: 12px 0 20px; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-height: 14dvh; overflow: auto }
+.sizes button { font-size: 14px; color: var(--soft); min-height: 38px; border: 1px solid transparent; padding: 0 clamp(10px,3vw,18px) }
+.sizes button[aria-pressed=true] { border-color: #ffffff69; color: white; background: #ffffff0c }
+.actions { display: grid; grid-template-columns: .85fr 1.15fr; gap: 10px }
+.actions button { border: 1px solid var(--line); min-height: 50px; background: #ffffff0b; font-weight: 500; letter-spacing: -.02em; padding: 0 8px }
+.actions button:last-child { background: var(--paper); color: var(--ink) }
+.notice { position: absolute; bottom: 4px; left: 0; width: 100%; font-size: 13px; line-height: 20px; color: var(--soft); pointer-events: none }
+@keyframes enter { from { opacity: 0; transform: translateY(18px) } }
+@media (hover:hover) {
+  .bag:hover, .back:hover, .previous:hover, .next:hover, .actions button:first-child:hover { background: #292b47e8 }
+  .actions button:last-child:hover { background: #d7dcff }
+}
+@media (max-width: 700px) {
+  .previous { left: -10px }
+  .next { right: -10px }
+  .previous, .next { background: #0c0d2075 }
+  .actions { font-size: 14px }
+}
+@media (max-height: 580px) and (orientation: landscape) {
+  .viewer { flex-direction: row; gap: 20px; padding-block: 64px 20px }
+  .info { width: 43%; padding: 0 }
+  .actions { grid-template-columns: 1fr }
+  .sizes { gap: 2px; margin: 8px 0 }
+  .sizes button { padding-inline: 6px; font-size: 12px }
+  .actions button { min-height: 40px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .info { animation: none }
+  .art img { transition: none }
+}

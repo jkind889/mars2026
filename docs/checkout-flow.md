@@ -8,7 +8,7 @@ success screen. Stripe-specific settings and event handling are separated into
 
 Primary files:
 
-- `mars2026/app/cart/page.tsx`
+- `mars2026/components/wall/wall-cart.tsx`
 - `mars2026/app/api/checkout/route.ts`
 - `mars2026/lib/checkout-security.ts`
 - `mars2026/app/checkout/success/page.tsx`

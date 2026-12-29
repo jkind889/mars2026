@@ -30,8 +30,12 @@ the browser.
 
 The root `proxy.ts` applies Supabase session refresh to all non-static paths.
 The following prefixes are public: `/`, `/auth`, `/login`, `/shop`, `/gallery`,
-`/archive`, `/about`, `/commissions`, `/contact`, and `/posters`. Every other
-application path is redirected to `/auth/login` when claims are absent.
+`/archive`, `/about`, `/commissions`, `/contact`, and `/posters`. Other
+application pages redirect to `/auth/login` when claims are absent.
+
+The proxy refreshes the session for `/api/checkout` and lets the handler perform
+its own authentication. It returns a JSON 401 with a sign-in URL for anonymous
+buyers so the cart can direct them back to their selections after login.
 
 `/api/stripe/webhook` bypasses Supabase session work because Stripe authenticates
 that request with a webhook signature. If the two public Supabase variables are

@@ -6,18 +6,18 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { subtractPurchasedCartItems } from "@/lib/checkout-success";
+import { changeCartVariant, normalizeItems } from "@/lib/cart-items";
+import type { CartItem } from "@/lib/checkout-security";
+
+export type { CartItem };
 
 const STORAGE_KEY = "mars-cart-v1";
-const MAX_QUANTITY = 99;
-
-export type CartItem = {
-  variantId: number;
-  quantity: number;
-};
 
 type CartContextValue = {
   items: CartItem[];
@@ -25,48 +25,15 @@ type CartContextValue = {
   isHydrated: boolean;
   addItem: (variantId: number, quantity?: number) => void;
   updateQuantity: (variantId: number, quantity: number) => void;
+  changeVariant: (variantId: number, newVariantId: number) => void;
+  getCheckoutAttemptId: () => string;
+  resetCheckoutAttempt: (id: string) => void;
   removeItem: (variantId: number) => void;
   removePurchasedItems: (purchasedItems: CartItem[]) => void;
   clearCart: () => void;
 };
 
 const CartContext = createContext<CartContextValue | null>(null);
-
-function normalizeItems(value: unknown): CartItem[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-
-  const normalized = new Map<number, number>();
-
-  for (const item of value) {
-    if (!item || typeof item !== "object") {
-      continue;
-    }
-
-    const candidate = item as {
-      variantId?: unknown;
-      quantity?: unknown;
-    };
-    const variantId = Number(candidate.variantId);
-    const quantity = Math.floor(Number(candidate.quantity));
-
-    if (!Number.isInteger(variantId) || variantId <= 0 || quantity <= 0) {
-      continue;
-    }
-
-    const currentQuantity = normalized.get(variantId) ?? 0;
-    normalized.set(
-      variantId,
-      Math.min(MAX_QUANTITY, currentQuantity + quantity),
-    );
-  }
-
-  return Array.from(normalized, ([variantId, quantity]) => ({
-    variantId,
-    quantity,
-  }));
-}
 
 function cartItemsEqual(left: CartItem[], right: CartItem[]) {
   return (
@@ -147,6 +114,27 @@ export function CartProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
+  const changeVariant = useCallback(
+    (variantId: number, newVariantId: number) => {
+      setItems((current) =>
+        changeCartVariant(current, variantId, newVariantId),
+      );
+    },
+    [],
+  );
+
+  // Keep an uncertain checkout retryable even if the cart overlay closes.
+  const attempt = useRef<{ items: CartItem[]; id: string } | null>(null);
+  const getCheckoutAttemptId = useCallback(() => {
+    if (attempt.current?.items !== items) {
+      attempt.current = { items, id: crypto.randomUUID() };
+    }
+    return attempt.current.id;
+  }, [items]);
+  const resetCheckoutAttempt = useCallback((id: string) => {
+    if (attempt.current?.id === id) attempt.current = null;
+  }, []);
+
   const removeItem = useCallback((variantId: number) => {
     setItems((currentItems) =>
       currentItems.filter((item) => item.variantId !== variantId),
@@ -170,6 +158,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
       isHydrated,
       addItem,
       updateQuantity,
+      changeVariant,
+      getCheckoutAttemptId,
+      resetCheckoutAttempt,
       removeItem,
       removePurchasedItems,
       clearCart,
@@ -179,6 +170,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
       isHydrated,
       addItem,
       updateQuantity,
+      changeVariant,
+      getCheckoutAttemptId,
+      resetCheckoutAttempt,
       removeItem,
       removePurchasedItems,
       clearCart,
@@ -188,12 +182,25 @@ export function CartProvider({ children }: { children: ReactNode }) {
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
 
+// A streamed page can hydrate after the provider has already read local
+// storage. Match its server snapshot until that particular consumer mounts.
+const subscribe = () => () => {};
+const clientSnapshot = () => true;
+const serverSnapshot = () => false;
+
 export function useCart() {
   const context = useContext(CartContext);
+  const mounted = useSyncExternalStore(
+    subscribe,
+    clientSnapshot,
+    serverSnapshot,
+  );
 
   if (!context) {
     throw new Error("useCart must be used within a CartProvider.");
   }
 
-  return context;
+  return mounted
+    ? context
+    : { ...context, items: [], isHydrated: false, itemCount: 0 };
 }
