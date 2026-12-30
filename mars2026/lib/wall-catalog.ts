@@ -27,7 +27,7 @@ export async function readWallCatalog(
   const { data, error } = await client
     .from("posters")
     .select(
-      "id, slug, title, description, image_url, variants(id, label, price_cents, currency)",
+      "id, slug, title, description, collection, image_url, variants(id, label, price_cents, currency)",
     )
     .eq("status", "active")
     .eq("variants.is_active", true)
@@ -42,28 +42,31 @@ export async function readWallCatalog(
   const bucket = client.storage.from("poster-preview-images");
   const root = bucket.getPublicUrl("").data.publicUrl;
   const renderRoot = root.replace("/object/public/", "/render/image/public/");
-  return data.map(({ id, slug, title, description, image_url, variants }) => {
-    const path = previewPath(image_url, root);
-    const preview = (size: number, quality: number) =>
-      path
-        ? `${renderRoot}${path}?width=${size}&height=${size}&resize=contain&quality=${quality}`
-        : null;
+  return data.map(
+    ({ id, slug, title, description, collection, image_url, variants }) => {
+      const path = previewPath(image_url, root);
+      const preview = (size: number, quality: number) =>
+        path
+          ? `${renderRoot}${path}?width=${size}&height=${size}&resize=contain&quality=${quality}`
+          : null;
 
-    return {
-      id,
-      slug,
-      title,
-      description,
-      thumbnail: preview(480, 72),
-      preview: preview(1200, 86),
-      variants: variants.map(({ id, label, price_cents, currency }) => ({
+      return {
         id,
-        label: label || "Print",
-        price_cents,
-        currency,
-      })),
-    };
-  });
+        slug,
+        title,
+        description,
+        collection: collection?.trim() || null,
+        thumbnail: preview(480, 72),
+        preview: preview(1200, 86),
+        variants: variants.map(({ id, label, price_cents, currency }) => ({
+          id,
+          label: label || "Print",
+          price_cents,
+          currency,
+        })),
+      };
+    },
+  );
 }
 
 export async function getWallCatalog(): Promise<WallPoster[]> {

@@ -1,0 +1,137 @@
+.rail {
+  --site-border: #363636;
+  --site-muted: var(--soft);
+  --site-muted-soft: #cdcdcd;
+  --site-muted-strong: var(--paper);
+  --site-strong: var(--paper);
+  --site-inverse: var(--ink);
+  --site-button-hover: #ddd;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 clamp(205px,16.2vw,255px);
+  min-width: 0;
+  height: 100%;
+  padding: 0 14px 4px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  background: var(--rail);
+  color: var(--paper);
+  font: 13px/1.45 "Helvetica Neue", Arial, sans-serif;
+  letter-spacing: -.008em;
+}
+.rail[data-expanded=true] { flex-basis: 326px; padding-inline: 19px }
+.rail svg { width: 16px; height: 16px; flex: none; stroke-width: 1.65 }
+.rail button, .rail a, .rail summary { touch-action: manipulation }
+.brand, .brand button, .nav > *, .links > *, .tabs, .fullPage {
+  display: flex;
+  align-items: center;
+}
+.brand { flex: none; height: 66px; margin: 0 9px 4px }
+.rail[data-expanded=true] .brand { margin: 0 3px }
+.brand button { justify-content: center; min-width: 34px; min-height: 36px; border-radius: 7px }
+.brand button:first-child {
+  font: bold 35px/.8 Arial, sans-serif;
+  letter-spacing: -.105em;
+  padding-bottom: 6px;
+  gap: 5px;
+  margin-right: auto;
+}
+.brand button:first-child svg { align-self: flex-start }
+.nav, .links { display: grid; gap: 2px }
+.nav > *, .links > * {
+  min-height: 34px;
+  border-radius: 7px;
+  padding: 0 10px;
+  gap: 9px;
+}
+.nav button:first-child { margin-bottom: 16px }
+.nav [aria-current=page] { background: var(--line) }
+.links { margin-top: auto; padding-top: 12px }
+.rail[data-expanded=true] .links { border-top: 1px solid var(--line); padding-top: 7px }
+.end { margin-left: auto; font-size: 12px; color: var(--soft) }
+.info { display: flex; flex-direction: column; flex: 1; min-height: 175px }
+.tabs { border-bottom: 1px solid var(--line) }
+.tabs button { min-height: 34px; padding: 0 9px; margin-bottom: -1px; color: var(--soft); border-bottom: 2px solid transparent }
+.tabs button[aria-selected=true] { color: var(--paper); border-color: currentColor }
+.panel {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 22px 4px 16px;
+  font-size: 14px;
+  user-select: text;
+}
+.panel[data-state=inactive] { display: none }
+.info .panel:focus-visible { outline-offset: -3px }
+.intro { display: grid; grid-template-columns: 1fr 42%; align-items: center; margin-bottom: 18px }
+.intro h2 { font: bold min(10vw,39px)/.88 Arial, sans-serif; letter-spacing: -.075em }
+.portrait { position: relative; aspect-ratio: 3 / 4; border-radius: 6px; overflow: hidden }
+.panel p, .panel li { color: #cdcdcd; line-height: 1.5 }
+.panel :global(.about-social-list) { display: flex; flex-wrap: wrap; justify-content: space-between; max-width: none; margin: 8px 0 19px }
+.panel :global(.about-social-list) a { font-size: 12px; text-decoration: underline; text-underline-offset: 3px; min-height: 34px }
+.faqTitle { font-size: 15px; font-weight: 600; letter-spacing: -.035em; margin-bottom: 9px }
+.panel :global(.commission-header) { text-align: left }
+.panel :global(.commission-header) h1 { font-size: 32px; letter-spacing: -.055em; line-height: 1.1; margin-bottom: 12px }
+.panel :global(.commission-header) p { font-size: inherit; margin: 0 }
+.panel :global(.commission-contact-link) {
+  width: 100%;
+  justify-content: center;
+  border-radius: 7px;
+  padding: 12px 0;
+  margin: 20px 0;
+  font-weight: 550;
+  color: var(--ink);
+  transform: none;
+}
+.panel summary { display: flex; align-items: center; justify-content: space-between; min-height: 43px; padding: 7px 0; list-style: none; font-size: 14px; font-weight: 400; cursor: pointer }
+.panel summary::-webkit-details-marker { display: none }
+.panel details, .panel :global(.about-faq-item) { border-top: 1px solid #363636; border-bottom: none }
+.panel :global(.about-faq-list) { border: 0 }
+.terms summary::after { content: "+"; color: var(--soft); font-size: 17px }
+.terms details[open] summary::after { content: "−" }
+.panel details p, .terms ul { font-size: 13px; margin: 0 0 16px }
+.terms li + li { margin-top: 10px }
+.fullPage { min-height: 40px; gap: 4px; font-size: 12px; color: var(--soft) }
+.trigger {
+  position: absolute;
+  top: 24px;
+  left: 24px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  background: #121212ed;
+  border: 1px solid var(--line);
+}
+.drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(88vw,326px);
+  height: 100dvh;
+  max-height: none;
+  max-width: none;
+  background: var(--rail);
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.drawer::backdrop { background: #0005 }
+@media (hover:hover) {
+  .nav button:hover, .links > *:hover, .brand button:not(:first-child):hover, .trigger:hover { background: #282828 }
+  .panel summary:hover, .tabs button:hover, .fullPage:hover { color: white }
+}
+@media (max-width:760px) {
+  .rail { display: none }
+  .drawer .rail { display: flex; padding-block: env(safe-area-inset-top) max(8px,env(safe-area-inset-bottom)) }
+  .nav > *, .links > *, .tabs button, .brand button { min-height: 44px; font-size: 14px }
+  .trigger { left: 7px; top: 11px; height: 42px; width: 42px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .drawer[open] { animation: slide .22s ease-out }
+}
+@keyframes slide { from { transform: translateX(-100%) } }
+@media (prefers-reduced-motion:reduce) {
+  .rail *, .rail *::after { transition: none }
+}

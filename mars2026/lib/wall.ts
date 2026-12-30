@@ -10,6 +10,7 @@ export type WallPoster = {
   slug: string;
   title: string;
   description: string | null;
+  collection: string | null;
   thumbnail: string | null;
   preview: string | null;
   variants: WallVariant[];

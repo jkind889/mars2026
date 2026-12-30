@@ -1,15 +1,16 @@
 .gallery, .message {
   --edge: clamp(16px, 2.6vw, 42px);
-  --paper: #f7f7ff;
-  --ink: #08091a;
-  --soft: #b6b9d3;
-  --line: #ffffff2e;
+  --paper: #f6f6f6;
+  --ink: #0b0b0b;
+  --soft: #a2a2a2;
+  --line: #303030;
+  --rail: #181818;
   position: relative;
   isolation: isolate;
   height: 100svh;
   height: 100dvh;
   overflow: hidden;
-  background: radial-gradient(ellipse at 50% 42%, #141735, var(--ink) 75%);
+  background: var(--ink);
   color: var(--paper);
   font: 15px/1.25 "Helvetica Neue", Arial, sans-serif;
   color-scheme: dark;
@@ -19,6 +20,7 @@
 .message { display: grid; place-content: center; text-align: center; gap: 20px }
 .message a { text-decoration: underline }
 .gallery :focus-visible { outline: 3px solid #9bcaff; outline-offset: 3px }
+.gallery [data-view]:focus-visible { outline-offset: -3px }
 .header {
   position: absolute;
   inset: max(var(--edge),env(safe-area-inset-top)) var(--edge) auto;
@@ -29,7 +31,7 @@
   pointer-events: none;
 }
 .header > * { pointer-events: auto }
-.header button, .viewer button {
+.header > button, .viewer button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -39,35 +41,30 @@
   touch-action: manipulation;
 }
 .gallery button:disabled { cursor: default; opacity: .56 }
-.identity { display: flex; gap: 6px; align-items: center }
-.header .brand {
-  font: bold clamp(40px, 4vw, 46px)/.8 Arial, sans-serif;
-  letter-spacing: -.125em;
-  gap: 6px;
-  padding: 0 4px 6px 0;
-  text-shadow: 0 2px 16px #03051988;
+.workspace {
+  display: flex;
+  background: var(--rail);
+  height: 100%;
+  padding: 8px 8px 8px 0;
 }
-.brand svg { align-self: flex-start; margin-top: 3px }
-.menuButton { width: 42px; margin-left: -10px; filter: drop-shadow(0 1px 5px #08091a) }
-.menu {
-  width: min(310px, 85vw);
-  margin: max(var(--edge),env(safe-area-inset-top)) var(--edge);
-  color: var(--paper);
-  background: #090b20ee;
-  border: 1px solid var(--line);
-  border-radius: 26px;
-  padding: 12px 22px 24px;
-  backdrop-filter: blur(28px);
+.workspace[inert] { visibility: hidden }
+.canvas {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 11px;
+  container-type: inline-size;
+  background: var(--ink);
 }
-.menu::backdrop { background: #06071870 }
-.menu nav { display: flex; flex-direction: column; align-items: flex-start }
-.menu button { margin-bottom: 10px; width: 44px; margin-left: -10px }
-.menu a { display: block; width: 100%; padding-block: 10px; font-size: 23px; letter-spacing: -.04em }
-.menu a:last-child { color: var(--soft); font-size: 17px; margin-top: 16px }
-.menu a:hover { text-decoration: underline }
+.workspace:has(> button) { padding-left: 8px }
+@media (max-width:760px) {
+  .gallery .workspace, .gallery .workspace:has(> button) { padding: 0 }
+  .canvas { border-radius: 0 }
+}
 .bag, .back, .previous, .next, .unzoom {
   color: white;
-  background: #0c0d20cd;
+  background: #141414cd;
   border: 1px solid var(--line);
   box-shadow: 0 4px 20px #05041b21;
   backdrop-filter: blur(22px);
@@ -121,13 +118,13 @@
 .notice { position: absolute; bottom: 4px; left: 0; width: 100%; font-size: 13px; line-height: 20px; color: var(--soft); pointer-events: none }
 @keyframes enter { from { opacity: 0; transform: translateY(18px) } }
 @media (hover:hover) {
-  .bag:hover, .back:hover, .previous:hover, .next:hover, .actions button:first-child:hover { background: #292b47e8 }
-  .actions button:last-child:hover { background: #d7dcff }
+  .bag:hover, .back:hover, .previous:hover, .next:hover, .actions button:first-child:hover { background: #303030e8 }
+  .actions button:last-child:hover { background: #dddddd }
 }
 @media (max-width: 700px) {
   .previous { left: -10px }
   .next { right: -10px }
-  .previous, .next { background: #0c0d2075 }
+  .previous, .next { background: #14141475 }
   .actions { font-size: 14px }
 }
 @media (max-height: 580px) and (orientation: landscape) {

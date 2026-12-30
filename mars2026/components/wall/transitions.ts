@@ -10,7 +10,7 @@ export function position(image: HTMLImageElement): ImagePosition {
 // Wrapped columns can contain the same work twice. Prefer the copy in view.
 export function visibleImages(
   root: HTMLElement,
-  area: "wall" | "cart" | "detail",
+  area: "wall" | "archive" | "cart" | "detail",
 ) {
   const images = new Map<number, HTMLImageElement>();
   const distances = new Map<number, number>();
@@ -20,6 +20,7 @@ export function visibleImages(
   )) {
     const id = Number(img.getAttribute(attr));
     const { left, top, width, height } = img.getBoundingClientRect();
+    if (!width || !height || top >= innerHeight || top + height <= 0) continue;
     const distance = Math.hypot(
       left + width / 2 - innerWidth / 2,
       top + height / 2 - innerHeight / 2,

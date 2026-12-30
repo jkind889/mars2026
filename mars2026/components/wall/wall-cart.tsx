@@ -14,6 +14,7 @@ import {
 import styles from "./wall-cart.module.css";
 
 type CartProps = {
+  archive: boolean;
   posters: WallPoster[];
   onEdit: (poster: WallPoster, variantId: number) => void;
   onClose: () => void;
@@ -105,7 +106,7 @@ function useCartPosters(posters: WallPoster[], items: CartItem[]) {
   return { choices, status, retry: () => setRefresh((n) => n + 1) };
 }
 
-export function WallCart({ posters, onEdit, onClose }: CartProps) {
+export function WallCart({ archive, posters, onEdit, onClose }: CartProps) {
   const {
     items,
     isHydrated,
@@ -138,7 +139,7 @@ export function WallCart({ posters, onEdit, onClose }: CartProps) {
           </p>
           {isHydrated && (
             <button className={styles.primary} onClick={onClose}>
-              Explore the wall
+              {archive ? "Browse the archive" : "Explore the wall"}
             </button>
           )}
         </div>

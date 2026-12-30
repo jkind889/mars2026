@@ -1,6 +1,5 @@
 .surface,
-.wall,
-.surface::after {
+.wall {
   position: absolute;
   inset: 0;
 }
@@ -16,24 +15,12 @@
   pointer-events: none;
 }
 
-.surface::after {
-  content: "";
-  pointer-events: none;
-  z-index: 1;
-  background: linear-gradient(to bottom, #030517b8, transparent 17%, transparent 80%, #03051796);
-}
-
 .wall {
   overflow: clip;
   cursor: grab;
-  background: #08091a;
+  background: var(--ink);
   touch-action: none;
   user-select: none;
-}
-
-.surface[inert] .wall {
-  scale: 0.91;
-  transition: scale 650ms cubic-bezier(.2, .8, .2, 1);
 }
 
 .wall.panning {
@@ -49,7 +36,7 @@
   margin: 0;
   padding: 0;
   border: none;
-  background: #161935;
+  background: #171717;
   cursor: inherit;
   touch-action: none;
   transform-origin: 0 0;
@@ -86,10 +73,10 @@
   gap: 1px;
   align-items: center;
   padding: 3px;
-  border-radius: 40px;
+  border-radius: 9px;
   border: 1px solid #ffffff2e;
   color: white;
-  background: #0c0d20cd;
+  background: #141414ed;
   backdrop-filter: blur(22px);
   box-shadow: 0 4px 20px #05041b21;
 }
@@ -97,9 +84,9 @@
 .dock button {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
+  width: 38px;
+  height: 38px;
+  border-radius: 6px;
   color: inherit;
   background: none;
   cursor: pointer;
@@ -159,13 +146,12 @@
   }
 
   .dock button:hover {
-    background: #292b47e8;
+    background: #303030e8;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .surface,
-  .surface[inert] .wall,
   .tile img {
     transition: none;
   }

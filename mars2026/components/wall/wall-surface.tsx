@@ -29,7 +29,7 @@ type Drag = {
   moved: boolean;
 };
 
-const home = { x: 0, y: 0, zoom: 1 };
+const home = { x: 0, y: 0, zoom: 0.85 };
 const clamp = (n: number, min: number, max: number) =>
   Math.max(min, Math.min(n, max));
 const placeholder =
@@ -187,6 +187,12 @@ function mountSurface(
     }
   }
 
+  // Native dialogs block new gestures, but a previous fling can still be moving.
+  function pauseForDialog(event: FocusEvent) {
+    if (event.target instanceof Element && event.target.closest("dialog[open]"))
+      stop();
+  }
+
   function keyboard(event: KeyboardEvent) {
     if (
       event.defaultPrevented ||
@@ -214,6 +220,7 @@ function mountSurface(
   wall.addEventListener("pointerup", up, { signal });
   wall.addEventListener("pointercancel", stop, { signal });
   window.addEventListener("keydown", keyboard, { signal });
+  window.addEventListener("focusin", pauseForDialog, { signal });
   const resize = new ResizeObserver(schedule);
   resize.observe(wall);
   draw();
@@ -264,7 +271,13 @@ export function WallSurface({ posters, active, onOpen, resetKey }: Props) {
 
   return (
     <div className={styles.surface} inert={!active}>
-      <section ref={wall} className={styles.wall} aria-label="Poster wall">
+      <section
+        data-view="wall"
+        tabIndex={-1}
+        ref={wall}
+        className={styles.wall}
+        aria-label="Poster wall"
+      >
         {tiles.map(({ key, index, ...style }) => {
           const poster = posters[index];
           if (!poster) return null;
@@ -320,7 +333,7 @@ export function WallSurface({ posters, active, onOpen, resetKey }: Props) {
           type="range"
           min={70}
           max={165}
-          defaultValue={100}
+          defaultValue={home.zoom * 100}
           aria-label="Wall zoom"
           onInput={(event) =>
             controller.current?.setZoom(event.currentTarget.valueAsNumber / 100)

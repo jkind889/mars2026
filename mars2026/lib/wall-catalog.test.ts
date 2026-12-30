@@ -10,6 +10,7 @@ const print = {
   slug: "goldfish",
   title: "Goldfish",
   description: null,
+  collection: " anime ",
   image_url: bucket + "folder/gold%20fish%20(1).png",
   variants: [
     { id: 7, label: "11x17 Matte", price_cents: 2000, currency: "usd" },
@@ -33,12 +34,22 @@ function catalogWithResponse(response: unknown, status = 200) {
 test("the poster wall reads active posters and prices in one left join", async () => {
   const { client, requests } = catalogWithResponse([
     print,
-    { ...print, id: 2, slug: "view-only", image_url: null, variants: [] },
+    {
+      ...print,
+      id: 2,
+      slug: "view-only",
+      collection: null,
+      image_url: null,
+      variants: [],
+    },
   ]);
   const posters = await readWallCatalog(client);
   assert.equal(requests.length, 1);
   const [{ pathname, searchParams }] = requests;
   assert.equal(pathname, "/rest/v1/posters");
+  assert.match(searchParams.get("select") ?? "", /,collection,/);
+  assert.equal(posters[0].collection, "anime");
+  assert.equal(posters[1].collection, null);
   assert.equal(searchParams.get("status"), "eq.active");
   assert.equal(searchParams.get("variants.is_active"), "eq.true");
   assert.match(
