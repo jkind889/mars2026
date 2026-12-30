@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -9,7 +8,6 @@ import {
   useRef,
   useState,
 } from "react";
-import dynamic from "next/dynamic";
 import { usePathname, useSearchParams } from "next/navigation";
 import { ChevronLeft, ShoppingBag } from "lucide-react";
 import { useCart } from "@/components/cart-provider";
@@ -19,6 +17,9 @@ import {
   type CompactWallCatalog,
   type WallPoster,
 } from "@/lib/wall";
+import { PosterViewer } from "./poster-viewer";
+import { WallArchive } from "./wall-archive";
+import { WallCart } from "./wall-cart";
 import { WallMenu } from "./wall-menu";
 import { WallSurface } from "./wall-surface";
 import {
@@ -28,14 +29,6 @@ import {
   type ImagePosition,
 } from "./transitions";
 import styles from "./poster-wall.module.css";
-
-const WallArchive = dynamic(() =>
-  import("./wall-archive").then((m) => m.WallArchive),
-);
-const WallCart = dynamic(() => import("./wall-cart").then((m) => m.WallCart));
-const PosterViewer = dynamic(() =>
-  import("./poster-viewer").then((m) => m.PosterViewer),
-);
 
 // Delay each gallery until first use, then preserve its local state on back.
 function useVisited(active: boolean) {
@@ -270,14 +263,12 @@ export function PosterWall({ catalog }: { catalog: CompactWallCatalog }) {
             </div>
           )}
           {showArchive && (
-            <Suspense fallback={null}>
-              <WallArchive
-                posters={posters}
-                active={archive}
-                onExplore={switchView}
-                onOpen={open}
-              />
-            </Suspense>
+            <WallArchive
+              posters={posters}
+              active={archive}
+              onExplore={switchView}
+              onOpen={open}
+            />
           )}
         </div>
       </div>
@@ -301,48 +292,44 @@ export function PosterWall({ catalog }: { catalog: CompactWallCatalog }) {
         </div>
       )}
       {routeActive && poster && (
-        <Suspense fallback={null}>
-          <PosterViewer
-            key={poster.id}
-            poster={editId && editPoster?.id === poster.id ? editPoster : poster}
-            variantId={Number(query.get("variant"))}
-            editId={editId}
-            onSelect={(id) => {
-              window.history.replaceState(
-                editId
-                  ? { fromCart: editId }
-                  : { fromWall: !!window.history.state?.fromWall },
-                "",
-                posterPath(poster, archive, id),
-              );
-            }}
-            onClose={close}
-            canBrowse={canBrowse}
-            prefetchUrls={prefetchUrls}
-            onBrowse={(step) => {
-              const next =
-                sequence[(index + step + sequence.length) % sequence.length];
-              window.history.replaceState(
-                { fromWall: !!window.history.state?.fromWall },
-                "",
-                posterPath(next, archive),
-              );
-            }}
-            onAdded={(img) => {
-              if (bag.current) fly(position(img), bag.current, true);
-            }}
-          />
-        </Suspense>
+        <PosterViewer
+          key={poster.id}
+          poster={editId && editPoster?.id === poster.id ? editPoster : poster}
+          variantId={Number(query.get("variant"))}
+          editId={editId}
+          onSelect={(id) => {
+            window.history.replaceState(
+              editId
+                ? { fromCart: editId }
+                : { fromWall: !!window.history.state?.fromWall },
+              "",
+              posterPath(poster, archive, id),
+            );
+          }}
+          onClose={close}
+          canBrowse={canBrowse}
+          prefetchUrls={prefetchUrls}
+          onBrowse={(step) => {
+            const next =
+              sequence[(index + step + sequence.length) % sequence.length];
+            window.history.replaceState(
+              { fromWall: !!window.history.state?.fromWall },
+              "",
+              posterPath(next, archive),
+            );
+          }}
+          onAdded={(img) => {
+            if (bag.current) fly(position(img), bag.current, true);
+          }}
+        />
       )}
       {routeActive && mode === "cart" && (
-        <Suspense fallback={null}>
-          <WallCart
-            archive={archive}
-            posters={posters}
-            onEdit={edit}
-            onClose={close}
-          />
-        </Suspense>
+        <WallCart
+          archive={archive}
+          posters={posters}
+          onEdit={edit}
+          onClose={close}
+        />
       )}
     </main>
   );

@@ -19,16 +19,6 @@ const links = [
   { href: "/contact", label: "Contact" },
 ];
 
-function warmWallChunk(href: string) {
-  if (href === "/archive") {
-    void import("@/components/wall/wall-archive");
-  } else if (href === "/about" || href === "/commissions" || href === "/contact") {
-    void import("@/components/wall/wall-menu-panel");
-  } else if (href === "/cart") {
-    void import("@/components/wall/wall-cart");
-  }
-}
-
 export function SiteNav({ userEmail }: { userEmail: string | null }) {
   const pathname = usePathname();
   const { itemCount, isHydrated } = useCart();
@@ -42,23 +32,14 @@ export function SiteNav({ userEmail }: { userEmail: string | null }) {
 
       <nav className={styles.navLinks} aria-label="Main navigation">
         {links.map((link) => (
-          <Link
-            href={link.href}
-            key={link.href}
-            onPointerEnter={() => warmWallChunk(link.href)}
-            onFocus={() => warmWallChunk(link.href)}
-          >
+          <Link href={link.href} key={link.href}>
             {link.label}
           </Link>
         ))}
       </nav>
 
       <div className={styles.navActions}>
-        <Link
-          href="/cart"
-          onPointerEnter={() => warmWallChunk("/cart")}
-          onFocus={() => warmWallChunk("/cart")}
-        >
+        <Link href="/cart">
           Cart
           {isHydrated && itemCount > 0 && (
             <span className={styles.cartCount}>{itemCount}</span>

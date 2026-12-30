@@ -1,14 +1,12 @@
 "use client";
 
 import {
-  Suspense,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
-import dynamic from "next/dynamic";
 import {
   ArrowLeft,
   CircleUserRound,
@@ -25,24 +23,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import type { WallPanel } from "@/lib/wall-route";
+import { WallMenuPanel } from "./wall-menu-panel";
 import { WallStar } from "./wall-star";
 import styles from "./wall-menu.module.css";
-
-const WallMenuPanel = dynamic(() =>
-  import("./wall-menu-panel").then((m) => m.WallMenuPanel),
-);
-
-function warmMenuPanel() {
-  void import("./wall-menu-panel");
-}
-
-function warmArchive() {
-  void import("./wall-archive");
-}
-
-function warmCart() {
-  void import("./wall-cart");
-}
 
 const mobileQuery = "(max-width: 760px)";
 function subscribe(resize: () => void) {
@@ -169,11 +152,7 @@ export function WallMenu({
       </div>
       {!panel ? (
         <nav className={styles.nav} aria-label="Main navigation">
-          <button
-            onPointerEnter={!archive ? warmArchive : undefined}
-            onFocus={!archive ? warmArchive : undefined}
-            onClick={switchView}
-          >
+          <button onClick={switchView}>
             {archive ? (
               <>
                 <Compass />
@@ -206,19 +185,12 @@ export function WallMenu({
               </>
             )}
           </button>
-          <button
-            data-panel="about"
-            onPointerEnter={warmMenuPanel}
-            onFocus={warmMenuPanel}
-            onClick={() => onPanel("about")}
-          >
+          <button data-panel="about" onClick={() => onPanel("about")}>
             <UserRound />
             About Me
           </button>
           <button
             data-panel="commissions"
-            onPointerEnter={warmMenuPanel}
-            onFocus={warmMenuPanel}
             onClick={() => onPanel("commissions")}
           >
             <PenTool />
@@ -226,25 +198,16 @@ export function WallMenu({
           </button>
         </nav>
       ) : (
-        <Suspense fallback={null}>
-          <WallMenuPanel value={panel} onValueChange={onPanel} />
-        </Suspense>
+        <WallMenuPanel value={panel} onValueChange={onPanel} />
       )}
       <nav className={styles.links} aria-label="Store">
         {!panel && (
-          <button
-            data-panel="contact"
-            onPointerEnter={warmMenuPanel}
-            onFocus={warmMenuPanel}
-            onClick={() => onPanel("contact")}
-          >
+          <button data-panel="contact" onClick={() => onPanel("contact")}>
             <Mail />
             Contact
           </button>
         )}
         <button
-          onPointerEnter={warmCart}
-          onFocus={warmCart}
           onClick={() => {
             dismiss();
             onCart();
