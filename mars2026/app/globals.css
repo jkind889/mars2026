@@ -4,25 +4,25 @@
 
 @layer base {
   :root {
-    --background: 240 100% 16.078431%;
-    --foreground: 240 100% 98%;
-    --card: 240 77% 22%;
-    --card-foreground: 240 100% 98%;
-    --popover: 240 77% 22%;
-    --popover-foreground: 240 100% 98%;
-    --primary: 240 100% 98%;
-    --primary-foreground: 240 100% 16%;
-    --secondary: 240 50% 27%;
-    --secondary-foreground: 240 100% 98%;
-    --muted: 240 45% 25%;
-    --muted-foreground: 240 30% 79%;
-    --accent: 240 40% 32%;
-    --accent-foreground: 240 100% 98%;
-    --destructive: 350 100% 85%;
-    --destructive-foreground: 240 100% 16%;
-    --border: 240 32% 45%;
-    --input: 240 30% 65%;
-    --ring: 240 60% 85%;
+    --background: 0 0% 4.3%;
+    --foreground: 0 0% 96.5%;
+    --card: 0 0% 8.5%;
+    --card-foreground: 0 0% 96.5%;
+    --popover: 0 0% 8.5%;
+    --popover-foreground: 0 0% 96.5%;
+    --primary: 0 0% 96.5%;
+    --primary-foreground: 0 0% 4.3%;
+    --secondary: 0 0% 14%;
+    --secondary-foreground: 0 0% 96.5%;
+    --muted: 0 0% 14%;
+    --muted-foreground: 0 0% 62%;
+    --accent: 0 0% 16%;
+    --accent-foreground: 0 0% 96.5%;
+    --destructive: 5 80% 73%;
+    --destructive-foreground: 0 0% 4.3%;
+    --border: 0 0% 18%;
+    --input: 0 0% 22%;
+    --ring: 0 0% 68%;
     --chart-1: 12 76% 61%;
     --chart-2: 173 58% 39%;
     --chart-3: 197 37% 64%;
@@ -31,73 +31,30 @@
     --radius: 0.5rem;
     --site-background: #0b0b0b;
     --site-foreground: #f6f6f6;
-    --site-muted: #b8b8d9;
-    --site-muted-strong: #d0d0eb;
-    --site-muted-soft: #a9a9ce;
-    --site-quiet: #c1c1df;
-    --site-surface: #0d0d64;
-    --site-surface-alt: #18186f;
-    --site-strong: #f5f5ff;
-    --site-inverse: #000052;
-    --site-hover-strong: #dcdcf4;
-    --site-button-hover: #744e96;
-    --site-placeholder: #a9a9ce;
-    --site-border: rgba(245, 245, 255, 0.25);
-    --site-border-soft: rgba(245, 245, 255, 0.18);
-    --site-border-strong: rgba(245, 245, 255, 0.55);
-    --site-border-input: rgba(245, 245, 255, 0.55);
-    --site-overlay: rgba(0, 0, 40, 0.42);
-    --site-warning: #f5d69e;
+    --site-muted: #9e9e9e;
+    --site-muted-strong: #cccccc;
+    --site-muted-soft: #a2a2a2;
+    --site-quiet: #b4b4b4;
+    --site-surface: #141414;
+    --site-surface-alt: #181818;
+    --site-strong: #f6f6f6;
+    --site-inverse: #0b0b0b;
+    --site-hover-strong: #dcdcdc;
+    --site-button-hover: #282828;
+    --site-placeholder: #777777;
+    --site-border: #2a2a2a;
+    --site-border-soft: #222222;
+    --site-border-strong: #3b3b3b;
+    --site-border-input: #303030;
+    --site-overlay: rgba(0, 0, 0, 0.56);
+    --site-warning: #f0bc68;
     color-scheme: dark;
   }
-  .dark {
-    --background: 229 41% 10.6%;
-    --foreground: 226 21% 88%;
-    --card: 228 35% 14.5%;
-    --card-foreground: 226 21% 88%;
-    --popover: 228 35% 14.5%;
-    --popover-foreground: 226 21% 88%;
-    --primary: 226 21% 88%;
-    --primary-foreground: 229 41% 10.6%;
-    --secondary: 228 25% 22%;
-    --secondary-foreground: 226 21% 88%;
-    --muted: 228 25% 20%;
-    --muted-foreground: 224 18% 70%;
-    --accent: 228 22% 27%;
-    --accent-foreground: 226 21% 88%;
-    --destructive: 350 55% 78%;
-    --destructive-foreground: 229 41% 10.6%;
-    --border: 225 19% 35%;
-    --input: 224 18% 55%;
-    --ring: 224 22% 75%;
-    --chart-1: 220 50% 60%;
-    --chart-2: 160 35% 55%;
-    --chart-3: 30 50% 65%;
-    --chart-4: 280 35% 65%;
-    --chart-5: 340 40% 65%;
-    --site-background: #101426;
-    --site-foreground: #dadde7;
-    --site-muted: #a5adc2;
-    --site-muted-strong: #c1c7d7;
-    --site-muted-soft: #9ba5bb;
-    --site-quiet: #b4bdd0;
-    --site-surface: #181d32;
-    --site-surface-alt: #20263d;
-    --site-strong: #d2d7e3;
-    --site-inverse: #101426;
-    --site-hover-strong: #bfc7da;
-    --site-placeholder: #9ba5bb;
-    --site-border: rgba(218, 221, 231, 0.24);
-    --site-border-soft: rgba(218, 221, 231, 0.16);
-    --site-border-strong: rgba(218, 221, 231, 0.5);
-    --site-border-input: rgba(218, 221, 231, 0.5);
-    --site-overlay: rgba(6, 9, 20, 0.48);
-    --site-warning: #d7c39e;
-  }
 
+  html,
   body {
-    background: var(--site-background);
-    color: var(--site-foreground);
+    background: #0b0b0b;
+    color: #f6f6f6;
   }
 }
 
