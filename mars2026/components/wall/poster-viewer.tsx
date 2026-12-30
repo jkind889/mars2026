@@ -17,6 +17,7 @@ import styles from "./poster-wall.module.css";
 type Props = {
   poster: WallPoster;
   variantId: number;
+  onSelect: (id: number) => void;
   editId: number | null;
   canBrowse: boolean;
   onBrowse: (direction: number) => void;
@@ -27,6 +28,7 @@ type Props = {
 export function PosterViewer({
   poster,
   variantId,
+  onSelect,
   editId,
   canBrowse,
   onBrowse,
@@ -34,9 +36,8 @@ export function PosterViewer({
   onAdded,
 }: Props) {
   const { items, addItem, changeVariant, isHydrated } = useCart();
-  const [choice, setChoice] = useState(variantId);
   const variant =
-    poster.variants.find((v) => v.id === choice) ?? poster.variants[0];
+    poster.variants.find((v) => v.id === variantId) ?? poster.variants[0];
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   const [zoomed, setZoomed] = useState(false);
@@ -249,7 +250,7 @@ export function PosterViewer({
               key={v.id}
               aria-pressed={v.id === variant?.id}
               aria-label={v.label}
-              onClick={() => setChoice(v.id)}
+              onClick={() => onSelect(v.id)}
             >
               {sizeLabel(v.label)}
             </button>

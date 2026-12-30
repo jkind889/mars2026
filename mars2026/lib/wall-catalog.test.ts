@@ -117,3 +117,27 @@ test("a failed catalog request does not expose database errors", async () => {
     message: "We couldn't load the poster wall right now.",
   });
 });
+
+test("imported landscape previews keep the archive date and exact variant", async () => {
+  const path = "landscape/" + "a".repeat(64) + ".jpg";
+  const variant = {
+    id: 82,
+    label: "24x18 Matte",
+    price_cents: 2500,
+    currency: "usd",
+  };
+  const { client, requests } = catalogWithResponse([
+    {
+      ...print,
+      created_at: "2026-12-30T03:25:00Z",
+      image_url: bucket + path,
+      variants: [variant],
+    },
+  ]);
+  const [poster] = await readWallCatalog(client);
+  assert.match(requests[0].searchParams.get("select") ?? "", /,created_at,/);
+  assert.equal(poster.created_at, "2026-12-30T03:25:00Z");
+  assert.ok(new URL(poster.thumbnail!).pathname.endsWith("/" + path));
+  assert.ok(new URL(poster.preview!).pathname.endsWith("/" + path));
+  assert.deepEqual(poster.variants, [variant]);
+});

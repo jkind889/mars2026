@@ -1,6 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import type { WallPoster } from "@/lib/wall";
 
+export type CatalogPoster = WallPoster & { created_at: string | null };
+
 type CatalogClient = Awaited<ReturnType<typeof createClient>>;
 
 function previewPath(source: string | null, publicRoot: string) {
@@ -22,12 +24,12 @@ function previewPath(source: string | null, publicRoot: string) {
 
 export async function readWallCatalog(
   client: CatalogClient,
-): Promise<WallPoster[]> {
+): Promise<CatalogPoster[]> {
   // Keep the default left join so prints with no active sizes remain on the wall.
   const { data, error } = await client
     .from("posters")
     .select(
-      "id, slug, title, description, collection, image_url, variants(id, label, price_cents, currency)",
+      "id, slug, title, description, collection, created_at, image_url, variants(id, label, price_cents, currency)",
     )
     .eq("status", "active")
     .eq("variants.is_active", true)
@@ -43,7 +45,16 @@ export async function readWallCatalog(
   const root = bucket.getPublicUrl("").data.publicUrl;
   const renderRoot = root.replace("/object/public/", "/render/image/public/");
   return data.map(
-    ({ id, slug, title, description, collection, image_url, variants }) => {
+    ({
+      id,
+      slug,
+      title,
+      description,
+      collection,
+      created_at,
+      image_url,
+      variants,
+    }) => {
       const path = previewPath(image_url, root);
       const preview = (size: number, quality: number) =>
         path
@@ -55,6 +66,7 @@ export async function readWallCatalog(
         slug,
         title,
         description,
+        created_at,
         collection: collection?.trim() || null,
         thumbnail: preview(480, 72),
         preview: preview(1200, 86),
@@ -69,6 +81,6 @@ export async function readWallCatalog(
   );
 }
 
-export async function getWallCatalog(): Promise<WallPoster[]> {
+export async function getWallCatalog(): Promise<CatalogPoster[]> {
   return readWallCatalog(await createClient());
 }

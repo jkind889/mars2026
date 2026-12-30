@@ -46,7 +46,7 @@ export function PosterWall({ posters }: { posters: WallPoster[] }) {
   const [editing, setEditing] = useState<number | null>(null);
   const [selection, setSelection] = useState<WallPoster[] | null>(null);
   const opener = useRef<HTMLElement | null>(null);
-  const archive = query.get("view") === "archive";
+  const archive = path === "/archive" || query.get("view") === "archive";
   const previousArchive = useRef(archive);
   const suffix = archive ? "?view=archive" : "";
   const poster = posters.find((p) => posterPath(p) === path);
@@ -67,7 +67,7 @@ export function PosterWall({ posters }: { posters: WallPoster[] }) {
   const index = poster ? sequence.indexOf(poster) : -1;
 
   function switchView() {
-    window.history.pushState(null, "", archive ? "/" : "/?view=archive");
+    window.history.pushState(null, "", archive ? "/" : "/archive");
   }
 
   const capture = useCallback(() => {
@@ -101,9 +101,13 @@ export function PosterWall({ posters }: { posters: WallPoster[] }) {
     if (window.history.state?.fromWall || window.history.state?.fromCart) {
       window.history.back();
     } else {
-      window.history.replaceState(null, "", (editId ? "/cart" : "/") + suffix);
+      window.history.replaceState(
+        null,
+        "",
+        editId ? "/cart" + suffix : archive ? "/archive" : "/",
+      );
     }
-  }, [capture, editId, suffix]);
+  }, [archive, capture, editId, suffix]);
 
   function showCart() {
     capture();
@@ -204,7 +208,9 @@ export function PosterWall({ posters }: { posters: WallPoster[] }) {
             resetKey={resetKey}
           />
           {!archive && !posters.length && (
-            <div className={styles.message}>No posters have been added yet.</div>
+            <div className={styles.message}>
+              No posters have been added yet.
+            </div>
           )}
           <WallArchive
             posters={posters}
@@ -239,6 +245,15 @@ export function PosterWall({ posters }: { posters: WallPoster[] }) {
           poster={editId && editPoster?.id === poster.id ? editPoster : poster}
           variantId={Number(query.get("variant"))}
           editId={editId}
+          onSelect={(id) => {
+            window.history.replaceState(
+              editId
+                ? { fromCart: editId }
+                : { fromWall: !!window.history.state?.fromWall },
+              "",
+              posterPath(poster, archive, id),
+            );
+          }}
           onClose={close}
           canBrowse={sequence.length > 1 && !editId}
           onBrowse={(step) => {

@@ -3,16 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
-
-export type ArchivePoster = {
-  id: number;
-  title: string;
-  slug: string;
-  collection: string | null;
-  image_url: string | null;
-  sort_order: number | null;
-  created_at: string | null;
-};
+import type { CatalogPoster } from "@/lib/wall-catalog";
 
 function posterYear(createdAt: string | null) {
   if (!createdAt) return "—";
@@ -26,24 +17,7 @@ function posterFocus(collection: string | null) {
   return collection?.trim() || "Poster · Print";
 }
 
-function previewImageUrl(imageUrl: string | null) {
-  if (!imageUrl) return null;
-
-  // Supabase Storage can resize public images at the render endpoint. Keep
-  // archive previews lightweight so saving a preview does not expose the
-  // original full-resolution upload.
-  if (imageUrl.includes("/storage/v1/object/public/")) {
-    const renderedUrl = imageUrl.replace(
-      "/storage/v1/object/public/",
-      "/storage/v1/render/image/public/",
-    );
-    return `${renderedUrl}${renderedUrl.includes("?") ? "&" : "?"}width=900&quality=45&resize=contain`;
-  }
-
-  return imageUrl;
-}
-
-export default function ArchiveList({ posters }: { posters: ArchivePoster[] }) {
+export default function ArchiveList({ posters }: { posters: CatalogPoster[] }) {
   const [activeId, setActiveId] = useState(posters[0]?.id ?? null);
   const [query, setQuery] = useState("");
   const [layout, setLayout] = useState<"list" | "grid">("list");
@@ -62,7 +36,7 @@ export default function ArchiveList({ posters }: { posters: ArchivePoster[] }) {
   const activePoster =
     filteredPosters.find((poster) => poster.id === activeId) ??
     filteredPosters[0];
-  const activePreviewUrl = previewImageUrl(activePoster?.image_url ?? null);
+  const activePreviewUrl = activePoster?.preview;
   const resultCount = `${filteredPosters.length
     .toString()
     .padStart(2, "0")} of ${posters.length.toString().padStart(2, "0")}`;
@@ -136,7 +110,7 @@ export default function ArchiveList({ posters }: { posters: ArchivePoster[] }) {
               filteredPosters.map((poster) => (
                 <Link
                   className={`archive-row${poster.id === activePoster?.id ? " is-active" : ""}`}
-                  href={`/posters/${poster.slug}`}
+                  href={`/posters/${poster.slug}?view=archive`}
                   key={poster.id}
                   onFocus={() => setActiveId(poster.id)}
                   onMouseEnter={() => setActiveId(poster.id)}
@@ -163,10 +137,10 @@ export default function ArchiveList({ posters }: { posters: ArchivePoster[] }) {
         {layout === "grid" ? (
           <div className="archive-grid" id="archive-results">
             {filteredPosters.length ? filteredPosters.map((poster) => (
-              <Link className="archive-card" href={`/posters/${poster.slug}`} key={poster.id}>
+              <Link className="archive-card" href={`/posters/${poster.slug}?view=archive`} key={poster.id}>
                 <div className="archive-card-image">
-                  {previewImageUrl(poster.image_url) ? (
-                    <img src={previewImageUrl(poster.image_url) ?? undefined} alt="" />
+                  {poster.thumbnail ? (
+                    <img src={poster.thumbnail ?? undefined} alt="" />
                   ) : <span>MARS</span>}
                 </div>
                 <div className="archive-card-meta">
@@ -198,7 +172,7 @@ export default function ArchiveList({ posters }: { posters: ArchivePoster[] }) {
         <div className="archive-preview-caption">
           <span>{activePoster?.title ?? "No matching poster"}</span>
           {activePoster ? (
-            <Link href={`/posters/${activePoster.slug}`}>View poster</Link>
+            <Link href={`/posters/${activePoster.slug}?view=archive`}>View poster</Link>
           ) : null}
         </div>
       </aside>

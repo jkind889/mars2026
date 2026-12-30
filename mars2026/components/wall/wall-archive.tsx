@@ -96,7 +96,7 @@ export function WallArchive({ posters, active, onExplore, onOpen }: Props) {
           </Tabs.List>
           <div className={styles.actions}>
             <Link
-              href="/archive"
+              href="/archive/list"
               aria-label="Open archive list"
               title="Open archive list"
             >

@@ -17,8 +17,9 @@ Primary files:
 
 ## Read flow
 
-The archive server component selects posters whose `status` is `active`, ordered
-by `sort_order` and then newest `created_at`. The client-side archive list adds
+The wall and both archive views use the same catalog query for posters whose `status` is `active`, ordered
+by `sort_order` and then newest `created_at`. The sidebar opens the searchable archive at `/archive`. Its list button opens
+`/archive/list`, where the client-side archive list adds
 search, list/grid switching, and image preview without issuing more queries.
 `/shop` permanently redirects to `/archive`.
 
@@ -34,7 +35,8 @@ preview. Only upload display copies to the public bucket. Resizing an image
 does not make the original public object private.
 
 A direct `/posters/<slug>?variant=<id>` link opens the viewer with that size
-selected if it belongs to the poster. Selecting **Add to cart** stores only the
+selected if it belongs to the poster. Selecting a size updates the URL without
+adding a history entry. Selecting **Add to cart** stores only the
 variant identifier and quantity. See [Cart](cart.md).
 
 ## Import manifest

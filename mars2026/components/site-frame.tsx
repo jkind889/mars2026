@@ -1,14 +1,19 @@
 "use client";
 
-import { useSelectedLayoutSegment } from "next/navigation";
+import { useSelectedLayoutSegments } from "next/navigation";
 import type { ReactNode } from "react";
 import { SiteOcean } from "@/components/site-ocean";
 
 type Props = { children: ReactNode; navigation: ReactNode; footer: ReactNode };
 
 export function SiteFrame({ children, navigation, footer }: Props) {
-  const segment = useSelectedLayoutSegment();
-  if (segment === null || segment === "cart" || segment === "posters") {
+  const [segment, child] = useSelectedLayoutSegments();
+  if (
+    !segment ||
+    (segment === "archive" && !child) ||
+    segment === "cart" ||
+    segment === "posters"
+  ) {
     return children;
   }
 
