@@ -1,5 +1,11 @@
 import type { WallPoster } from "./wall";
 
+export type WallPanel = "about" | "commissions" | "contact";
+
+export function panelPath(panel: WallPanel, archive = false) {
+  return archive ? `/${panel}?view=archive` : `/${panel}`;
+}
+
 export function posterPath(
   poster: Pick<WallPoster, "slug">,
   archive = false,
@@ -17,6 +23,14 @@ export function wallRoute(
   view: string | null,
   posters: WallPoster[],
 ) {
+  const panel: WallPanel | null =
+    path === "/about"
+      ? "about"
+      : path === "/commissions"
+        ? "commissions"
+        : path === "/contact"
+          ? "contact"
+          : null;
   const archive = path === "/archive" || view === "archive";
   const poster = path.startsWith("/posters/")
     ? posters.find((p) => "/posters/" + encodeURIComponent(p.slug) === path)
@@ -28,5 +42,5 @@ export function wallRoute(
       : archive
         ? "archive"
         : "wall";
-  return { archive, poster, mode } as const;
+  return { archive, poster, mode, panel } as const;
 }

@@ -26,7 +26,7 @@ async function Catalog({ params }: { params?: Promise<{ slug: string }> }) {
         <form action="/">
           <button>Try again</button>
         </form>
-        <Link href="/archive/list">Browse archive</Link>
+        <Link href="/archive">Browse archive</Link>
         <Link href="/contact">Contact</Link>
       </Message>
     );

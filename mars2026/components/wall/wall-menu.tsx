@@ -11,7 +11,6 @@ import {
 import dynamic from "next/dynamic";
 import {
   ArrowLeft,
-  ArrowUpRight,
   CircleUserRound,
   Compass,
   Images,
@@ -25,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
+import type { WallPanel } from "@/lib/wall-route";
 import { WallStar } from "./wall-star";
 import styles from "./wall-menu.module.css";
 
@@ -42,7 +42,9 @@ function subscribe(resize: () => void) {
 type Props = {
   active: boolean;
   archive: boolean;
+  panel: WallPanel | null;
   count: number;
+  onPanel: (next: WallPanel | null) => void;
   onSwitch: () => void;
   onReset: () => void;
   onCart: () => void;
@@ -51,7 +53,9 @@ type Props = {
 export function WallMenu({
   active,
   archive,
+  panel,
   count,
+  onPanel,
   onSwitch,
   onReset,
   onCart,
@@ -62,20 +66,37 @@ export function WallMenu({
     () => false,
   );
   const [folded, setFolded] = useState(false);
-  const [panel, setPanel] = useState<string | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const rail = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const fold = useRef<HTMLButtonElement>(null);
-  const previous = useRef<string | null>(null);
+  const previous = useRef<WallPanel | null>(panel);
+  const closingViaNav = useRef(false);
 
-  function dismiss() {
+  function dismiss(clearPanel = false) {
+    if (!clearPanel) closingViaNav.current = true;
     dialog.current?.close();
+    if (clearPanel && panel) onPanel(null);
   }
   function switchView() {
     dismiss();
     onSwitch();
   }
+
+  useLayoutEffect(() => {
+    if (panel && folded && !mobile) setFolded(false);
+  }, [panel, folded, mobile]);
+
+  useLayoutEffect(() => {
+    if (!active) {
+      closingViaNav.current = true;
+      dialog.current?.close();
+      return;
+    }
+    if (mobile && panel && dialog.current && !dialog.current.open) {
+      dialog.current.showModal();
+    }
+  }, [active, mobile, panel]);
 
   useLayoutEffect(() => {
     if (previous.current === panel) return;
@@ -88,19 +109,20 @@ export function WallMenu({
     previous.current = panel;
   }, [panel]);
 
-  useLayoutEffect(() => {
-    if (!active) dialog.current?.close();
-  }, [active]);
-
   useEffect(() => {
     if (!active || mobile || folded || !panel) return;
     const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !(event.target instanceof HTMLInputElement))
-        setPanel(null);
+      if (
+        event.key === "Escape" &&
+        !(event.target instanceof HTMLInputElement) &&
+        !(event.target instanceof HTMLTextAreaElement)
+      ) {
+        onPanel(null);
+      }
     };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [active, mobile, folded, panel]);
+  }, [active, mobile, folded, panel, onPanel]);
 
   const sidebar = (
     <aside
@@ -115,6 +137,7 @@ export function WallMenu({
           onClick={() => {
             dismiss();
             if (archive) onSwitch();
+            else if (panel) onPanel(null);
             onReset();
           }}
         >
@@ -122,12 +145,12 @@ export function WallMenu({
           <WallStar />
         </button>
         {panel && (
-          <button aria-label="Back to menu" onClick={() => setPanel(null)}>
+          <button aria-label="Back to menu" onClick={() => onPanel(null)}>
             {mobile ? <ArrowLeft /> : <X />}
           </button>
         )}
         {mobile && (
-          <button aria-label="Close menu" onClick={dismiss}>
+          <button aria-label="Close menu" onClick={() => dismiss(true)}>
             <X />
           </button>
         )}
@@ -167,13 +190,13 @@ export function WallMenu({
               </>
             )}
           </button>
-          <button data-panel="about" onClick={() => setPanel("about")}>
+          <button data-panel="about" onClick={() => onPanel("about")}>
             <UserRound />
             About Me
           </button>
           <button
             data-panel="commissions"
-            onClick={() => setPanel("commissions")}
+            onClick={() => onPanel("commissions")}
           >
             <PenTool />
             Commissions
@@ -181,19 +204,16 @@ export function WallMenu({
         </nav>
       ) : (
         <Suspense fallback={null}>
-          <WallMenuPanel
-            value={panel}
-            onValueChange={setPanel}
-            onDismiss={dismiss}
-          />
+          <WallMenuPanel value={panel} onValueChange={onPanel} />
         </Suspense>
       )}
       <nav className={styles.links} aria-label="Store">
-        <Link href="/contact" prefetch={false} onNavigate={dismiss}>
-          <Mail />
-          Contact
-          <ArrowUpRight className={styles.end} />
-        </Link>
+        {!panel && (
+          <button data-panel="contact" onClick={() => onPanel("contact")}>
+            <Mail />
+            Contact
+          </button>
+        )}
         <button
           onClick={() => {
             dismiss();
@@ -203,7 +223,7 @@ export function WallMenu({
           <ShoppingBag />
           Cart <span className={styles.end}>{count}</span>
         </button>
-        <Link href="/account/orders" prefetch={false} onNavigate={dismiss}>
+        <Link href="/account/orders" prefetch={false} onNavigate={() => dismiss()}>
           <CircleUserRound />
           Account &amp; orders
         </Link>
@@ -211,6 +231,7 @@ export function WallMenu({
           <button
             ref={fold}
             onClick={() => {
+              if (panel) onPanel(null);
               setFolded(true);
               requestAnimationFrame(() => trigger.current?.focus());
             }}
@@ -246,8 +267,15 @@ export function WallMenu({
           ref={dialog}
           className={styles.drawer}
           aria-label="Main menu"
+          onClose={() => {
+            if (closingViaNav.current) {
+              closingViaNav.current = false;
+              return;
+            }
+            if (active && panel) onPanel(null);
+          }}
           onClick={(e) => {
-            if (e.target === e.currentTarget) dismiss();
+            if (e.target === e.currentTarget) dismiss(true);
           }}
         >
           {sidebar}

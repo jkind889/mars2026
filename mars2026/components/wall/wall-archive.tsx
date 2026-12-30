@@ -1,8 +1,7 @@
 "use client";
 
 import * as Tabs from "@radix-ui/react-tabs";
-import { Compass, Layers, List, Search, X } from "lucide-react";
-import Link from "next/link";
+import { Compass, Layers, Search, X } from "lucide-react";
 import { memo, useRef, useState } from "react";
 import { filterArchive } from "@/lib/wall-archive";
 import {
@@ -120,13 +119,6 @@ export const WallArchive = memo(function WallArchive({
             </Tabs.Trigger>
           </Tabs.List>
           <div className={styles.actions}>
-            <Link
-              href="/archive/list"
-              aria-label="Open archive list"
-              title="Open archive list"
-            >
-              <List size={16} />
-            </Link>
             <button onClick={onExplore}>
               <Compass size={15} />
               Explore

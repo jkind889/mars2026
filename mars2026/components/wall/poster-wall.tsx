@@ -13,7 +13,7 @@ import dynamic from "next/dynamic";
 import { usePathname, useSearchParams } from "next/navigation";
 import { ChevronLeft, ShoppingBag } from "lucide-react";
 import { useCart } from "@/components/cart-provider";
-import { wallRoute, posterPath } from "@/lib/wall-route";
+import { panelPath, posterPath, wallRoute, type WallPanel } from "@/lib/wall-route";
 import {
   hydrateWallCatalog,
   type CompactWallCatalog,
@@ -59,13 +59,33 @@ export function PosterWall({ catalog }: { catalog: CompactWallCatalog }) {
   const [editing, setEditing] = useState<number | null>(null);
   const [selection, setSelection] = useState<WallPoster[] | null>(null);
   const opener = useRef<HTMLElement | null>(null);
-  const { archive, mode, poster } = wallRoute(path, query.get("view"), posters);
+  const { archive, mode, poster, panel } = wallRoute(
+    path,
+    query.get("view"),
+    posters,
+  );
   const previousArchive = useRef(archive);
   const suffix = archive ? "?view=archive" : "";
   const showWall = useVisited(mode === "wall");
   const showArchive = useVisited(mode === "archive");
   const browsing = mode === "wall" || mode === "archive";
   const editId = mode === "detail" ? editing : null;
+
+  const setPanel = useCallback(
+    (next: WallPanel | null) => {
+      const target = next ? panelPath(next, archive) : archive ? "/archive" : "/";
+      if (next && !panel) {
+        window.history.pushState({ fromWall: true }, "", target);
+      } else {
+        window.history.replaceState(
+          window.history.state?.fromWall ? { fromWall: true } : null,
+          "",
+          target,
+        );
+      }
+    },
+    [archive, panel],
+  );
 
   const sequence =
     archive && poster && !editId && selection?.includes(poster)
@@ -228,7 +248,9 @@ export function PosterWall({ catalog }: { catalog: CompactWallCatalog }) {
         <WallMenu
           active={browsing}
           archive={archive}
+          panel={panel}
           count={isHydrated ? itemCount : 0}
+          onPanel={setPanel}
           onSwitch={switchView}
           onCart={showCart}
           onReset={() => setResetKey((k) => k + 1)}

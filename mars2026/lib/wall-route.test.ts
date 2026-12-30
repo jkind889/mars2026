@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { posterPath, wallRoute } from "./wall-route";
+import { panelPath, posterPath, wallRoute } from "./wall-route";
 import type { WallPoster } from "./wall";
 
 const poster: WallPoster = {
@@ -31,6 +31,7 @@ test("a shared detail link keeps its size, encoded slug and archive origin", () 
   assert.equal(route.poster, poster);
   assert.equal(route.mode, "detail");
   assert.equal(route.archive, true);
+  assert.equal(route.panel, null);
   assert.equal(posterPath(poster), "/posters/night%20sky");
 });
 
@@ -39,5 +40,29 @@ test("the cart takes precedence over its archive return view", () => {
     archive: true,
     mode: "cart",
     poster: undefined,
+    panel: null,
   });
+});
+
+test("sidebar panel routes open directly over the wall or archive", () => {
+  assert.deepEqual(wallRoute("/about", null, [poster]), {
+    archive: false,
+    mode: "wall",
+    poster: undefined,
+    panel: "about",
+  });
+  assert.deepEqual(wallRoute("/commissions", "archive", [poster]), {
+    archive: true,
+    mode: "archive",
+    poster: undefined,
+    panel: "commissions",
+  });
+  assert.deepEqual(wallRoute("/contact", null, [poster]), {
+    archive: false,
+    mode: "wall",
+    poster: undefined,
+    panel: "contact",
+  });
+  assert.equal(panelPath("commissions"), "/commissions");
+  assert.equal(panelPath("contact", true), "/contact?view=archive");
 });
