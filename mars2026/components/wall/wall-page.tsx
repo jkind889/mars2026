@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { getWallCatalog } from "@/lib/wall-catalog";
+import { preconnect } from "react-dom";
+import { compactWallCatalog } from "@/lib/wall";
+import { getCatalogOrigin, getWallCatalog } from "@/lib/wall-catalog";
 import { PosterWall } from "./poster-wall";
 import styles from "./poster-wall.module.css";
 
@@ -29,10 +31,15 @@ async function Catalog({ params }: { params?: Promise<{ slug: string }> }) {
       </Message>
     );
   }
-  return <PosterWall posters={posters} />;
+  return <PosterWall catalog={compactWallCatalog(posters)} />;
 }
 
 export function WallPage({ params }: { params?: Promise<{ slug: string }> }) {
+  const origin = getCatalogOrigin();
+  if (origin) {
+    preconnect(origin, { crossOrigin: "anonymous" });
+  }
+
   return (
     <Suspense
       fallback={

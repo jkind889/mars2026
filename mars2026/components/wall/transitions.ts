@@ -15,15 +15,18 @@ export function visibleImages(
   const images = new Map<number, HTMLImageElement>();
   const distances = new Map<number, number>();
   const attr = "data-" + area + "-poster";
+  const viewHeight = innerHeight;
+  const halfWidth = innerWidth / 2;
+  const halfHeight = viewHeight / 2;
   for (const img of root.querySelectorAll<HTMLImageElement>(
     "img[" + attr + "]",
   )) {
     const id = Number(img.getAttribute(attr));
     const { left, top, width, height } = img.getBoundingClientRect();
-    if (!width || !height || top >= innerHeight || top + height <= 0) continue;
+    if (!width || !height || top >= viewHeight || top + height <= 0) continue;
     const distance = Math.hypot(
-      left + width / 2 - innerWidth / 2,
-      top + height / 2 - innerHeight / 2,
+      left + width / 2 - halfWidth,
+      top + height / 2 - halfHeight,
     );
     if (distance < (distances.get(id) ?? Infinity)) {
       distances.set(id, distance);
@@ -54,6 +57,7 @@ export function fly(from: ImagePosition, target: HTMLElement, intoBag = false) {
     height: start.height + "px",
     transformOrigin: "top left",
     maxWidth: "none",
+    willChange: "transform, opacity",
   });
   document.body.append(copy);
   const offset =

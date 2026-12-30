@@ -2,7 +2,12 @@
 
 import { memo, useLayoutEffect, useRef, useState } from "react";
 import { Minus, Plus, RotateCcw } from "lucide-react";
-import type { WallPoster } from "@/lib/wall";
+import {
+  posterPreviewPrefetchUrl,
+  posterThumbSrcSet,
+  WALL_THUMB_SIZES,
+  type WallPoster,
+} from "@/lib/wall";
 import {
   columnWidth,
   measurePosters,
@@ -34,6 +39,17 @@ const clamp = (n: number, min: number, max: number) =>
   Math.max(min, Math.min(n, max));
 const placeholder =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='3' height='4'/%3E";
+const prefetchedPreviews = new Set<string>();
+
+function prefetchPreview(preview: string | null) {
+  if (typeof window === "undefined") return;
+  const url = posterPreviewPrefetchUrl(preview, window.innerWidth);
+  if (!url || prefetchedPreviews.has(url)) return;
+  prefetchedPreviews.add(url);
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.src = url;
+}
 
 // Keep high-frequency gesture state outside React. Coalesce pointer, resize and
 // thumbnail measurement events into a single render per animation frame.
@@ -41,11 +57,17 @@ function mountSurface(
   wall: HTMLElement,
   slider: HTMLInputElement,
   count: number,
+  tileNodes: Map<string, HTMLButtonElement>,
+  latestTransforms: Map<string, string>,
   render: (tiles: WallTile[]) => void,
 ) {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
   const aspects = Array<number>(count).fill(0.742);
   let offsets = measurePosters(aspects);
+  let wallWidth = wall.clientWidth;
+  let wallHeight = wall.clientHeight;
+  let lastSliderZoom = -1;
+  let lastTiles: WallTile[] = [];
   let dirty = false;
   let view = { ...home };
   let drag: Drag | null = null;
@@ -58,8 +80,42 @@ function mountSurface(
       offsets = measurePosters(aspects);
       dirty = false;
     }
-    slider.value = String(Math.round(view.zoom * 100));
-    render(visibleTiles(wall.clientWidth, wall.clientHeight, view, offsets));
+    const sliderZoom = Math.round(view.zoom * 100);
+    if (sliderZoom !== lastSliderZoom) {
+      lastSliderZoom = sliderZoom;
+      slider.value = String(sliderZoom);
+    }
+    const next = visibleTiles(wallWidth, wallHeight, view, offsets);
+    let canPatchInPlace = next.length === lastTiles.length;
+    if (canPatchInPlace) {
+      for (let i = 0; i < next.length; i++) {
+        const a = next[i];
+        const b = lastTiles[i];
+        if (
+          a.key !== b.key ||
+          a.width !== b.width ||
+          a.height !== b.height ||
+          !tileNodes.has(a.key)
+        ) {
+          canPatchInPlace = false;
+          break;
+        }
+      }
+    }
+    lastTiles = next;
+    if (canPatchInPlace) {
+      for (let i = 0; i < next.length; i++) {
+        const tile = next[i];
+        latestTransforms.set(tile.key, tile.transform);
+        tileNodes.get(tile.key)!.style.transform = tile.transform;
+      }
+      return;
+    }
+    latestTransforms.clear();
+    for (let i = 0; i < next.length; i++) {
+      latestTransforms.set(next[i].key, next[i].transform);
+    }
+    render(next);
   }
 
   function schedule() {
@@ -110,12 +166,12 @@ function mountSurface(
       return;
     }
     cancelAnimationFrame(animation);
-    const step = columnWidth(wall.clientWidth, wall.clientHeight, view.zoom);
+    const step = columnWidth(wallWidth, wallHeight, view.zoom);
     const unit =
       event.deltaMode === 1
         ? 16
         : event.deltaMode === 2
-          ? wall.clientHeight
+          ? wallHeight
           : 1;
     view.x -= (event.deltaX * unit) / step;
     view.y -= (event.deltaY * unit) / step;
@@ -153,7 +209,7 @@ function mountSurface(
       wall.classList.add(styles.panning);
     }
 
-    const step = columnWidth(wall.clientWidth, wall.clientHeight, view.zoom);
+    const step = columnWidth(wallWidth, wallHeight, view.zoom);
     const dt = Math.max(8, event.timeStamp - drag.time);
     drag.vx = drag.vx * 0.6 + (0.4 * dx) / step / dt;
     drag.vy = drag.vy * 0.6 + (0.4 * dy) / step / dt;
@@ -221,7 +277,11 @@ function mountSurface(
   wall.addEventListener("pointercancel", stop, { signal });
   window.addEventListener("keydown", keyboard, { signal });
   window.addEventListener("focusin", pauseForDialog, { signal });
-  const resize = new ResizeObserver(schedule);
+  const resize = new ResizeObserver(() => {
+    wallWidth = wall.clientWidth;
+    wallHeight = wall.clientHeight;
+    schedule();
+  });
   resize.observe(wall);
   draw();
 
@@ -249,6 +309,8 @@ export const WallSurface = memo(function WallSurface({
 }: Props) {
   const wall = useRef<HTMLElement>(null);
   const slider = useRef<HTMLInputElement>(null);
+  const tileNodes = useRef(new Map<string, HTMLButtonElement>());
+  const latestTransforms = useRef(new Map<string, string>());
   const controller = useRef<ReturnType<typeof mountSurface> | null>(null);
   const [tiles, setTiles] = useState<WallTile[]>([]);
 
@@ -257,6 +319,8 @@ export const WallSurface = memo(function WallSurface({
       wall.current!,
       slider.current!,
       posters.length,
+      tileNodes.current,
+      latestTransforms.current,
       setTiles,
     );
     controller.current = surface;
@@ -265,6 +329,14 @@ export const WallSurface = memo(function WallSurface({
       controller.current = null;
     };
   }, [posters]);
+
+  useLayoutEffect(() => {
+    for (const tile of tiles) {
+      const node = tileNodes.current.get(tile.key);
+      const transform = latestTransforms.current.get(tile.key) ?? tile.transform;
+      if (node) node.style.transform = transform;
+    }
+  }, [tiles]);
 
   useLayoutEffect(() => {
     if (!active) controller.current?.stop();
@@ -283,16 +355,28 @@ export const WallSurface = memo(function WallSurface({
         className={styles.wall}
         aria-label="Poster wall"
       >
-        {tiles.map(({ key, index, ...style }) => {
+        {tiles.map(({ key, index, width, height, priority }) => {
           const poster = posters[index];
           if (!poster) return null;
           return (
             <button
               type="button"
               key={key + ":" + poster.id}
-              style={style}
+              ref={(node) => {
+                if (node) {
+                  tileNodes.current.set(key, node);
+                  const current = latestTransforms.current.get(key);
+                  if (current) node.style.transform = current;
+                } else {
+                  tileNodes.current.delete(key);
+                }
+              }}
+              style={{ width, height }}
               className={styles.tile}
               aria-label={poster.title}
+              onPointerDown={() => {
+                if (active) prefetchPreview(poster.preview);
+              }}
               onClick={(event) => {
                 const image = event.currentTarget.querySelector("img");
                 if (image && active) onOpen(poster, image);
@@ -302,6 +386,9 @@ export const WallSurface = memo(function WallSurface({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={poster.thumbnail ?? poster.preview ?? placeholder}
+                srcSet={posterThumbSrcSet(poster.thumbnail)}
+                sizes={WALL_THUMB_SIZES}
+                fetchPriority={priority ? "high" : undefined}
                 alt={poster.title}
                 data-wall-poster={poster.id}
                 draggable={false}
@@ -313,6 +400,8 @@ export const WallSurface = memo(function WallSurface({
                   const img = event.currentTarget;
                   const source = img.getAttribute("src");
                   if (source === placeholder) return;
+                  img.removeAttribute("srcset");
+                  img.removeAttribute("sizes");
                   if (poster.preview && source !== poster.preview) {
                     img.src = poster.preview;
                   } else {

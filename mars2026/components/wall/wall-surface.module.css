@@ -7,12 +7,14 @@
 .surface {
   isolation: isolate;
   overflow: clip;
-  transition: opacity 450ms;
+  transition: opacity 450ms, visibility 0s;
 }
 
 .surface[inert] {
   opacity: 0;
   pointer-events: none;
+  visibility: hidden;
+  transition: opacity 450ms, visibility 0s linear 450ms;
 }
 
 .wall {
@@ -40,6 +42,8 @@
   cursor: inherit;
   touch-action: none;
   transform-origin: 0 0;
+  contain: layout style paint;
+  will-change: transform;
 }
 
 .tile img {
@@ -152,6 +156,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .surface,
+  .surface[inert],
   .tile img {
     transition: none;
   }

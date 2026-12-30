@@ -1,6 +1,13 @@
 import { getWallCatalog } from "@/lib/wall-catalog";
 import ArchiveList from "@/components/archive-list";
+import { cacheLife } from "next/cache";
 import { Suspense } from "react";
+
+async function ArchiveYear() {
+  "use cache";
+  cacheLife("days");
+  return new Date().getFullYear();
+}
 
 async function ArchivePageContent() {
   const posters = await getWallCatalog().catch(() => null);
@@ -52,7 +59,7 @@ async function ArchivePageContent() {
 
       <footer className="archive-footer">
         <span>{posters.length.toString().padStart(2, "0")} posters</span>
-        <span>© {new Date().getFullYear()} MARS</span>
+        <span>© <ArchiveYear /> MARS</span>
       </footer>
     </main>
   );

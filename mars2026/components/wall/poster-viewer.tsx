@@ -11,8 +11,17 @@ import { ChevronLeft, ChevronRight, Download, X } from "lucide-react";
 import { useCart } from "@/components/cart-provider";
 import { MAX_QUANTITY } from "@/lib/cart-items";
 import { savePreview } from "@/lib/save-preview";
-import { formatPrice, sizeLabel, type WallPoster } from "@/lib/wall";
+import {
+  formatPrice,
+  posterPreviewPrefetchUrl,
+  posterPreviewSrcSet,
+  sizeLabel,
+  VIEWER_PREVIEW_SIZES,
+  type WallPoster,
+} from "@/lib/wall";
 import styles from "./poster-wall.module.css";
+
+const prefetched = new Set<string>();
 
 type Props = {
   poster: WallPoster;
@@ -23,6 +32,7 @@ type Props = {
   onBrowse: (direction: number) => void;
   onClose: () => void;
   onAdded: (image: HTMLImageElement) => void;
+  prefetchUrls?: (string | null)[];
 };
 
 export function PosterViewer({
@@ -34,6 +44,7 @@ export function PosterViewer({
   onBrowse,
   onClose,
   onAdded,
+  prefetchUrls,
 }: Props) {
   const { items, addItem, changeVariant, isHydrated } = useCart();
   const variant =
@@ -42,6 +53,7 @@ export function PosterViewer({
   const [notice, setNotice] = useState("");
   const [zoomed, setZoomed] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
   const image = useRef<HTMLImageElement>(null);
   const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(
@@ -66,6 +78,28 @@ export function PosterViewer({
   }, [poster.id]);
 
   useEffect(() => () => clearTimeout(timer.current), []);
+
+  useEffect(() => {
+    if (image.current?.complete && image.current.naturalWidth > 0) {
+      setLoaded(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!loaded || !prefetchUrls?.length) return;
+    const id = setTimeout(() => {
+      for (const url of prefetchUrls) {
+        if (!url) continue;
+        const target = posterPreviewPrefetchUrl(url, window.innerWidth);
+        if (!target || prefetched.has(target)) continue;
+        prefetched.add(target);
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.src = target;
+      }
+    }, 180);
+    return () => clearTimeout(id);
+  }, [loaded, prefetchUrls]);
 
   function announce(text: string) {
     clearTimeout(timer.current);
@@ -195,6 +229,10 @@ export function PosterViewer({
             <img
               ref={image}
               src={poster.preview}
+              srcSet={posterPreviewSrcSet(poster.preview)}
+              sizes={VIEWER_PREVIEW_SIZES}
+              fetchPriority="high"
+              decoding="async"
               data-detail-poster={poster.id}
               alt={poster.title}
               draggable={false}
@@ -210,6 +248,7 @@ export function PosterViewer({
                   "--aspect",
                   String(img.naturalWidth / img.naturalHeight),
                 );
+                setLoaded(true);
               }}
               onError={() => {
                 setFailed(true);

@@ -5,8 +5,24 @@ import { Compass, Layers, List, Search, X } from "lucide-react";
 import Link from "next/link";
 import { memo, useRef, useState } from "react";
 import { filterArchive } from "@/lib/wall-archive";
-import type { WallPoster } from "@/lib/wall";
+import {
+  ARCHIVE_THUMB_SIZES,
+  posterPreviewPrefetchUrl,
+  posterThumbSrcSet,
+  type WallPoster,
+} from "@/lib/wall";
 import styles from "./wall-archive.module.css";
+
+const prefetchedPreviews = new Set<string>();
+
+function prefetchPreview(preview: string | null) {
+  const url = posterPreviewPrefetchUrl(preview, window.innerWidth);
+  if (!url || prefetchedPreviews.has(url)) return;
+  prefetchedPreviews.add(url);
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.src = url;
+}
 
 type Props = {
   posters: WallPoster[];
@@ -28,13 +44,17 @@ function Thumbnail({
 }) {
   const [src, setSrc] = useState(poster.thumbnail ?? poster.preview);
   if (!src) return <span>{poster.title}</span>;
+  const isThumb = src === poster.thumbnail;
   return (
     // eslint-disable-next-line @next/next/no-img-element -- The catalog provides a bounded thumbnail.
     <img
       alt={cover ? "" : poster.title}
       data-archive-poster={cover ? undefined : poster.id}
       loading="lazy"
+      decoding="async"
       src={src}
+      srcSet={isThumb ? posterThumbSrcSet(src) : undefined}
+      sizes={isThumb ? (cover ? "120px" : ARCHIVE_THUMB_SIZES) : undefined}
       onLoad={(e) => {
         const image = e.currentTarget;
         if (!cover)
@@ -129,6 +149,7 @@ export const WallArchive = memo(function WallArchive({
               <button
                 key={poster.id}
                 aria-label={poster.title}
+                onPointerDown={() => prefetchPreview(poster.preview)}
                 onClick={(e) => {
                   const img = e.currentTarget.querySelector("img");
                   onOpen(poster, img, results);

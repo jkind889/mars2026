@@ -1,22 +1,26 @@
 "use client";
 
 import {
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
+import dynamic from "next/dynamic";
 import { usePathname, useSearchParams } from "next/navigation";
 import { ChevronLeft, ShoppingBag } from "lucide-react";
 import { useCart } from "@/components/cart-provider";
 import { wallRoute, posterPath } from "@/lib/wall-route";
-import type { WallPoster } from "@/lib/wall";
-import { WallArchive } from "./wall-archive";
+import {
+  hydrateWallCatalog,
+  type CompactWallCatalog,
+  type WallPoster,
+} from "@/lib/wall";
 import { WallMenu } from "./wall-menu";
 import { WallSurface } from "./wall-surface";
-import { WallCart } from "./wall-cart";
-import { PosterViewer } from "./poster-viewer";
 import {
   fly,
   position,
@@ -25,6 +29,14 @@ import {
 } from "./transitions";
 import styles from "./poster-wall.module.css";
 
+const WallArchive = dynamic(() =>
+  import("./wall-archive").then((m) => m.WallArchive),
+);
+const WallCart = dynamic(() => import("./wall-cart").then((m) => m.WallCart));
+const PosterViewer = dynamic(() =>
+  import("./poster-viewer").then((m) => m.PosterViewer),
+);
+
 // Delay each gallery until first use, then preserve its local state on back.
 function useVisited(active: boolean) {
   const [visited, setVisited] = useState(active);
@@ -32,7 +44,8 @@ function useVisited(active: boolean) {
   return active || visited;
 }
 
-export function PosterWall({ posters }: { posters: WallPoster[] }) {
+export function PosterWall({ catalog }: { catalog: CompactWallCatalog }) {
+  const posters = useMemo(() => hydrateWallCatalog(catalog), [catalog]);
   const path = usePathname();
   const query = useSearchParams();
   const { itemCount, isHydrated } = useCart();
@@ -59,6 +72,20 @@ export function PosterWall({ posters }: { posters: WallPoster[] }) {
       ? selection
       : posters;
   const index = poster ? sequence.indexOf(poster) : -1;
+  const canBrowse = sequence.length > 1 && !editId;
+  const prevPreview =
+    poster && canBrowse
+      ? (sequence[(index - 1 + sequence.length) % sequence.length]?.preview ??
+        null)
+      : null;
+  const nextPreview =
+    poster && canBrowse
+      ? (sequence[(index + 1) % sequence.length]?.preview ?? null)
+      : null;
+  const prefetchUrls = useMemo(
+    () => (canBrowse ? [prevPreview, nextPreview] : undefined),
+    [canBrowse, prevPreview, nextPreview],
+  );
 
   const switchView = useCallback(() => {
     window.history.pushState(null, "", archive ? "/" : "/archive");
@@ -129,6 +156,15 @@ export function PosterWall({ posters }: { posters: WallPoster[] }) {
     );
   }
 
+  const [routeActive, setRouteActive] = useState(true);
+
+  // Next.js cacheComponents can keep previously visited routes mounted inside a
+  // hidden React Activity boundary; keep overlays unmounted while hidden.
+  useLayoutEffect(() => {
+    setRouteActive(true);
+    return () => setRouteActive(false);
+  }, []);
+
   useEffect(() => {
     const restore = (event: PopStateEvent) =>
       setEditing(event.state?.fromCart ?? null);
@@ -137,6 +173,7 @@ export function PosterWall({ posters }: { posters: WallPoster[] }) {
   }, []);
 
   useLayoutEffect(() => {
+    if (!routeActive) return;
     const gallery = root.current;
     if (!gallery) return;
     if (sources.current.size) {
@@ -173,7 +210,7 @@ export function PosterWall({ posters }: { posters: WallPoster[] }) {
     } else {
       back.current?.focus({ preventScroll: true });
     }
-  }, [mode, browsing, archive]);
+  }, [routeActive, mode, browsing, archive]);
 
   useEffect(() => {
     if (mode !== "cart") return;
@@ -211,12 +248,14 @@ export function PosterWall({ posters }: { posters: WallPoster[] }) {
             </div>
           )}
           {showArchive && (
-            <WallArchive
-              posters={posters}
-              active={archive}
-              onExplore={switchView}
-              onOpen={open}
-            />
+            <Suspense fallback={null}>
+              <WallArchive
+                posters={posters}
+                active={archive}
+                onExplore={switchView}
+                onOpen={open}
+              />
+            </Suspense>
           )}
         </div>
       </div>
@@ -239,44 +278,49 @@ export function PosterWall({ posters }: { posters: WallPoster[] }) {
           )}
         </div>
       )}
-      {poster && (
-        <PosterViewer
-          key={poster.id}
-          poster={editId && editPoster?.id === poster.id ? editPoster : poster}
-          variantId={Number(query.get("variant"))}
-          editId={editId}
-          onSelect={(id) => {
-            window.history.replaceState(
-              editId
-                ? { fromCart: editId }
-                : { fromWall: !!window.history.state?.fromWall },
-              "",
-              posterPath(poster, archive, id),
-            );
-          }}
-          onClose={close}
-          canBrowse={sequence.length > 1 && !editId}
-          onBrowse={(step) => {
-            const next =
-              sequence[(index + step + sequence.length) % sequence.length];
-            window.history.replaceState(
-              { fromWall: !!window.history.state?.fromWall },
-              "",
-              posterPath(next, archive),
-            );
-          }}
-          onAdded={(img) => {
-            if (bag.current) fly(position(img), bag.current, true);
-          }}
-        />
+      {routeActive && poster && (
+        <Suspense fallback={null}>
+          <PosterViewer
+            key={poster.id}
+            poster={editId && editPoster?.id === poster.id ? editPoster : poster}
+            variantId={Number(query.get("variant"))}
+            editId={editId}
+            onSelect={(id) => {
+              window.history.replaceState(
+                editId
+                  ? { fromCart: editId }
+                  : { fromWall: !!window.history.state?.fromWall },
+                "",
+                posterPath(poster, archive, id),
+              );
+            }}
+            onClose={close}
+            canBrowse={canBrowse}
+            prefetchUrls={prefetchUrls}
+            onBrowse={(step) => {
+              const next =
+                sequence[(index + step + sequence.length) % sequence.length];
+              window.history.replaceState(
+                { fromWall: !!window.history.state?.fromWall },
+                "",
+                posterPath(next, archive),
+              );
+            }}
+            onAdded={(img) => {
+              if (bag.current) fly(position(img), bag.current, true);
+            }}
+          />
+        </Suspense>
       )}
-      {mode === "cart" && (
-        <WallCart
-          archive={archive}
-          posters={posters}
-          onEdit={edit}
-          onClose={close}
-        />
+      {routeActive && mode === "cart" && (
+        <Suspense fallback={null}>
+          <WallCart
+            archive={archive}
+            posters={posters}
+            onEdit={edit}
+            onClose={close}
+          />
+        </Suspense>
       )}
     </main>
   );

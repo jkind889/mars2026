@@ -8,6 +8,7 @@ export type WallTile = {
   width: number;
   height: number;
   transform: string;
+  priority?: boolean;
 };
 
 const gap = 0.034;
@@ -50,6 +51,8 @@ export function visibleTiles(
   const count = offsets.length - 1;
   if (!count || !width || !height) return [];
 
+  const baseStep = columnWidth(width, height, 1);
+  const baseWidth = baseStep * (1 - gap);
   const step = columnWidth(width, height, view.zoom);
   const cx = width / 2;
   const cy = height / 2;
@@ -82,13 +85,14 @@ export function visibleTiles(
     while (y < limit) {
       const rowHeight = offsets[index + 1] - offsets[index];
       if (y + rowHeight - gap > -limit) {
+        const baseHeight = (rowHeight - gap) * baseStep;
         const matrix = [
-          (end * q - start) / tileWidth,
-          (cy * (q - 1)) / tileWidth,
+          (end * q - start) / baseWidth,
+          (cy * (q - 1)) / baseWidth,
           0,
-          (q - 1) / tileWidth,
+          (q - 1) / baseWidth,
           0,
-          left,
+          left * view.zoom,
           0,
           0,
           0,
@@ -103,9 +107,12 @@ export function visibleTiles(
         tiles.push({
           key: `${c}:${lap}:${index}`,
           index,
-          width: tileWidth,
-          height: (rowHeight - gap) * step,
+          width: baseWidth,
+          height: baseHeight,
           transform: `matrix3d(${matrix.join(",")})`,
+          priority:
+            Math.abs(c + view.x) < 1.25 &&
+            Math.abs(y + (rowHeight - gap) / 2) < 1.1,
         });
       }
       y += rowHeight;

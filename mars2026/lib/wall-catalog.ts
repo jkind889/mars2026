@@ -1,9 +1,22 @@
-import { createClient } from "@/lib/supabase/server";
-import type { WallPoster } from "@/lib/wall";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { cacheLife, cacheTag } from "next/cache";
+import type { WallPoster, WallVariant } from "@/lib/wall";
 
 export type CatalogPoster = WallPoster & { created_at: string | null };
 
-type CatalogClient = Awaited<ReturnType<typeof createClient>>;
+type CatalogClient = SupabaseClient;
+
+export function getCatalogOrigin(): string | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!url) return null;
+
+  try {
+    const { origin } = new URL(url);
+    return origin === "null" ? null : origin;
+  } catch {
+    return null;
+  }
+}
 
 function previewPath(source: string | null, publicRoot: string) {
   if (!source) return null;
@@ -67,20 +80,36 @@ export async function readWallCatalog(
         title,
         description,
         created_at,
-        collection: collection?.trim() || null,
+        collection:
+          typeof collection === "string" ? collection.trim() || null : null,
         thumbnail: preview(480, 72),
         preview: preview(1200, 86),
-        variants: variants.map(({ id, label, price_cents, currency }) => ({
-          id,
-          label: label || "Print",
-          price_cents,
-          currency,
-        })),
+        variants: (variants as WallVariant[]).map(
+          ({ id, label, price_cents, currency }) => ({
+            id,
+            label: label || "Print",
+            price_cents,
+            currency,
+          }),
+        ),
       };
     },
   );
 }
 
 export async function getWallCatalog(): Promise<CatalogPoster[]> {
-  return readWallCatalog(await createClient());
+  "use cache";
+  cacheLife({ stale: 60, revalidate: 120, expire: 3600 });
+  cacheTag("wall-catalog");
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) {
+    throw new Error("We couldn't load the poster wall right now.");
+  }
+
+  const client = createClient(url, key, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  return readWallCatalog(client);
 }

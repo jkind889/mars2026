@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createClient } from "@supabase/supabase-js";
-import { readWallCatalog } from "./wall-catalog";
+import { getCatalogOrigin, readWallCatalog } from "./wall-catalog";
 
 const project = "https://test.supabase.co";
 const bucket = project + "/storage/v1/object/public/poster-preview-images/";
@@ -140,4 +140,30 @@ test("imported landscape previews keep the archive date and exact variant", asyn
   assert.ok(new URL(poster.thumbnail!).pathname.endsWith("/" + path));
   assert.ok(new URL(poster.preview!).pathname.endsWith("/" + path));
   assert.deepEqual(poster.variants, [variant]);
+});
+
+test("getCatalogOrigin returns the Supabase origin or null when missing or invalid", () => {
+  const original = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  try {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = `${project}/storage/v1?foo=bar`;
+    assert.equal(getCatalogOrigin(), project);
+
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    assert.equal(getCatalogOrigin(), null);
+
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "";
+    assert.equal(getCatalogOrigin(), null);
+
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "not-a-valid-url";
+    assert.equal(getCatalogOrigin(), null);
+
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "mailto:test@example.com";
+    assert.equal(getCatalogOrigin(), null);
+  } finally {
+    if (original === undefined) {
+      delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    } else {
+      process.env.NEXT_PUBLIC_SUPABASE_URL = original;
+    }
+  }
 });
