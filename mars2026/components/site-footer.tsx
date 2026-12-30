@@ -12,7 +12,7 @@ const footerLinks = [
 export function SiteFooter() {
   return (
     <footer className={styles.footer}>
-      <span>© MARS</span>
+      <span>© marscorp</span>
       <nav className={styles.footerLinks} aria-label="Footer navigation">
         {footerLinks.map((link) => (
           <Link href={link.href} key={link.href}>
