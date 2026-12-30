@@ -25,7 +25,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { WallPanel } from "@/lib/wall-route";
 import { WallMenuPanel } from "./wall-menu-panel";
-import { WallStar } from "./wall-star";
 import styles from "./wall-menu.module.css";
 
 const mobileQuery = "(max-width: 760px)";
@@ -137,7 +136,7 @@ export function WallMenu({
     >
       <div className={styles.brand}>
         <button
-          aria-label="mars, recenter wall"
+          aria-label="marscorp, recenter wall"
           onClick={() => {
             dismiss();
             if (archive) onSwitch();
@@ -145,8 +144,7 @@ export function WallMenu({
             onReset();
           }}
         >
-          mars
-          <WallStar />
+          marscorp
         </button>
         {panel && (
           <button aria-label="Back to menu" onClick={() => onPanel(null)}>

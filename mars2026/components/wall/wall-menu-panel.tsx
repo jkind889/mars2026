@@ -2,7 +2,6 @@
 
 import { useState, type FormEvent } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { ArrowUpRight } from "lucide-react";
 import { AboutPortrait, bio } from "@/components/about-content";
 import {
   DeliveryMethod,
@@ -16,14 +15,9 @@ const contactEmail = "marscorp@yuriful.net";
 
 const faqs = [
   {
-    question: "What is mars?",
+    question: "What is marscorp?",
     answer:
       "I like to create things a lot so I think this will be the place to showcase and sell some of those things",
-  },
-  {
-    question: "Where are the posters printed?",
-    answer:
-      "Every product page includes the current size, paper, and fulfillment details before you place an order.",
   },
   {
     question: "Do you ship internationally?",
@@ -62,7 +56,6 @@ function AboutPanel({ onContact }: { onContact: () => void }) {
             rel="noreferrer"
           >
             {social.label}
-            <ArrowUpRight aria-hidden="true" />
           </a>
         ))}
         <button type="button" onClick={onContact}>
@@ -142,7 +135,7 @@ function ContactPanel() {
   return (
     <>
       <header className={styles.panelHeader}>
-        <h2>Let&apos;s create something</h2>
+        <h2>Further questions?</h2>
         <p>
           Have a project, collaboration, or idea in mind? Send over some details
           and I&apos;ll be in touch.

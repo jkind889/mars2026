@@ -109,18 +109,11 @@
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font: bold 28px/0.85 Arial, sans-serif;
-  letter-spacing: -0.105em;
+  font: bold 24px/0.85 Arial, sans-serif;
+  letter-spacing: -0.075em;
   color: var(--paper);
   text-decoration: none;
   padding-bottom: 4px;
-}
-
-.brand svg {
-  width: 14px;
-  height: 14px;
-  align-self: flex-start;
 }
 
 .navLinks {
@@ -644,6 +637,9 @@
 }
 
 @media (max-width: 760px) {
+  .brand {
+    font-size: 21px;
+  }
   .nav {
     flex-wrap: wrap;
     row-gap: 6px;

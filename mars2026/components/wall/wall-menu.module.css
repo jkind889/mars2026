@@ -51,14 +51,10 @@
   border-radius: 7px;
 }
 .brand button:first-child {
-  font: bold 35px/0.8 Arial, sans-serif;
-  letter-spacing: -0.105em;
-  padding-bottom: 6px;
-  gap: 5px;
+  font: bold 28px/0.85 Arial, sans-serif;
+  letter-spacing: -0.075em;
+  padding-bottom: 4px;
   margin-right: auto;
-}
-.brand button:first-child svg {
-  align-self: flex-start;
 }
 .nav,
 .links {
@@ -167,32 +163,27 @@
   margin: 0 0 16px;
 }
 .socials {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   margin: 0 0 22px;
 }
 .socials a,
 .socials button {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  min-height: 32px;
-  padding: 0 11px;
-  border-radius: 6px;
-  border: 1px solid #303030;
-  background: #202020;
-  color: var(--paper);
-  font-size: 12px;
-  font-weight: 500;
-  text-decoration: none;
-  transition: background 140ms, border-color 140ms;
-}
-.socials svg {
-  width: 12px;
-  height: 12px;
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--soft);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: color 140ms;
 }
 .sectionTitle {
   font-size: 13px;
@@ -378,8 +369,7 @@
   }
   .socials a:hover,
   .socials button:hover {
-    background: #2a2a2a;
-    border-color: #484848;
+    color: var(--paper);
   }
   .cta:hover {
     background: #dfdfdf;

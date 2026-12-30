@@ -2,14 +2,9 @@ import Image from "next/image";
 
 const faqs = [
   {
-    question: "What is mars?",
+    question: "What is marscorp?",
     answer:
       "I like to create things a lot so I think this will be the place to showcase and sell some of those things",
-  },
-  {
-    question: "Where are the posters printed?",
-    answer:
-      "Every product page includes the current size, paper, and fulfillment details before you place an order.",
   },
   {
     question: "Do you ship internationally?",

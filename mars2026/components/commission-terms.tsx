@@ -3,7 +3,6 @@ import Link from "next/link";
 export const usageTerms = [
   "Sharing the PSD file of the work will be an additional charge of 50% of the base price on top of the agreed on price",
   "Commissions are for personal use only. Artworks can be used as posters/banners/profile pictures etc. Reselling my work or passing it off as your own is not allowed",
-  "Fanart commissions consisting of any characters/games/series/etc may be used by me to produce physical prints as I see fit",
 ];
 
 export const paymentTerms = [

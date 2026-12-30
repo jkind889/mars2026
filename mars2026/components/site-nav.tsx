@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCart } from "@/components/cart-provider";
 import { LogoutButton } from "@/components/logout-button";
-import { WallStar } from "@/components/wall/wall-star";
 import styles from "./site-studio.module.css";
 
 const links = [
@@ -21,9 +20,8 @@ export function SiteNav({ userEmail }: { userEmail: string | null }) {
 
   return (
     <header className={styles.nav}>
-      <Link className={styles.brand} href="/" aria-label="mars home">
-        mars
-        <WallStar />
+      <Link className={styles.brand} href="/" aria-label="marscorp home">
+        marscorp
       </Link>
 
       <nav className={styles.navLinks} aria-label="Main navigation">
