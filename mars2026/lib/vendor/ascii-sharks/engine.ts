@@ -22,8 +22,12 @@ export class OceanEngine {
   private paused = false;
   private compact: boolean | null = null;
 
-  constructor(private canvas: HTMLCanvasElement, private sharks?: SharkSpec[]) {
-    this.world = new World(sharks, 200);
+  constructor(
+    private canvas: HTMLCanvasElement,
+    private sharks?: SharkSpec[],
+    private fishCount?: number,
+  ) {
+    this.world = new World(sharks, fishCount ?? 200);
     this.renderer = new AsciiRenderer(canvas);
     this.renderer.setFontFamily(getComputedStyle(canvas).fontFamily);
     this.reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -83,7 +87,10 @@ export class OceanEngine {
     if (compact !== this.compact) {
       // Bound the work on phones; re-seed only when crossing the density breakpoint.
       this.compact = compact;
-      this.world = new World(compact ? this.sharks?.slice(0, 3) : this.sharks, compact ? 120 : 200);
+      this.world = new World(
+        compact ? this.sharks?.slice(0, 3) : this.sharks,
+        this.fishCount ?? (compact ? 120 : 200),
+      );
       this.acc = 0;
     }
     const dpr = Math.min(window.devicePixelRatio || 1, 2);

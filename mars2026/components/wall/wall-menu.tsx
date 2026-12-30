@@ -25,6 +25,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { WallPanel } from "@/lib/wall-route";
 import { WallMenuPanel } from "./wall-menu-panel";
+import { WallSidebarFish } from "./wall-sidebar-fish";
 import styles from "./wall-menu.module.css";
 
 const mobileQuery = "(max-width: 760px)";
@@ -134,6 +135,7 @@ export function WallMenu({
       data-expanded={!!panel}
       aria-label="Sidebar"
     >
+      <WallSidebarFish active={active && !folded} />
       <div className={styles.brand}>
         <button
           aria-label="marscorp, recenter wall"

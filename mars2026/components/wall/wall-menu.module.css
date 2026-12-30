@@ -1,4 +1,6 @@
 .rail {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   flex: 0 0 clamp(205px, 16.2vw, 255px);
@@ -12,6 +14,41 @@
   color: var(--paper);
   font: 13px/1.45 "Helvetica Neue", Arial, sans-serif;
   letter-spacing: -0.008em;
+}
+.fishLayer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.fish {
+  display: block;
+  width: 100%;
+  height: 100%;
+  font-family: ui-monospace, Menlo, monospace;
+  opacity: 0.84;
+  transition: opacity 240ms ease;
+  mask-image: linear-gradient(
+    to bottom,
+    #0004 0%,
+    #0005 20%,
+    #000 30%,
+    #000 76%,
+    #0004 88%,
+    #0003 100%
+  );
+}
+.rail[data-expanded="true"] .fish {
+  opacity: 0.16;
+  mask-image: none;
+}
+.brand,
+.nav,
+.info,
+.links {
+  position: relative;
+  z-index: 1;
 }
 .rail[data-expanded="true"] {
   flex-basis: 344px;
