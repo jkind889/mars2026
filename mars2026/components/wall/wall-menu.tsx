@@ -32,6 +32,18 @@ const WallMenuPanel = dynamic(() =>
   import("./wall-menu-panel").then((m) => m.WallMenuPanel),
 );
 
+function warmMenuPanel() {
+  void import("./wall-menu-panel");
+}
+
+function warmArchive() {
+  void import("./wall-archive");
+}
+
+function warmCart() {
+  void import("./wall-cart");
+}
+
 const mobileQuery = "(max-width: 760px)";
 function subscribe(resize: () => void) {
   const media = window.matchMedia(mobileQuery);
@@ -157,7 +169,11 @@ export function WallMenu({
       </div>
       {!panel ? (
         <nav className={styles.nav} aria-label="Main navigation">
-          <button onClick={switchView}>
+          <button
+            onPointerEnter={!archive ? warmArchive : undefined}
+            onFocus={!archive ? warmArchive : undefined}
+            onClick={switchView}
+          >
             {archive ? (
               <>
                 <Compass />
@@ -190,12 +206,19 @@ export function WallMenu({
               </>
             )}
           </button>
-          <button data-panel="about" onClick={() => onPanel("about")}>
+          <button
+            data-panel="about"
+            onPointerEnter={warmMenuPanel}
+            onFocus={warmMenuPanel}
+            onClick={() => onPanel("about")}
+          >
             <UserRound />
             About Me
           </button>
           <button
             data-panel="commissions"
+            onPointerEnter={warmMenuPanel}
+            onFocus={warmMenuPanel}
             onClick={() => onPanel("commissions")}
           >
             <PenTool />
@@ -209,12 +232,19 @@ export function WallMenu({
       )}
       <nav className={styles.links} aria-label="Store">
         {!panel && (
-          <button data-panel="contact" onClick={() => onPanel("contact")}>
+          <button
+            data-panel="contact"
+            onPointerEnter={warmMenuPanel}
+            onFocus={warmMenuPanel}
+            onClick={() => onPanel("contact")}
+          >
             <Mail />
             Contact
           </button>
         )}
         <button
+          onPointerEnter={warmCart}
+          onFocus={warmCart}
           onClick={() => {
             dismiss();
             onCart();

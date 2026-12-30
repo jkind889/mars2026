@@ -15,7 +15,7 @@ export function SiteFooter() {
       <span>© MARS</span>
       <nav className={styles.footerLinks} aria-label="Footer navigation">
         {footerLinks.map((link) => (
-          <Link href={link.href} key={link.href} prefetch={false}>
+          <Link href={link.href} key={link.href}>
             {link.label}
           </Link>
         ))}
