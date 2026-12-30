@@ -3,7 +3,7 @@
 import * as Tabs from "@radix-ui/react-tabs";
 import { Compass, Layers, List, Search, X } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { filterArchive } from "@/lib/wall-archive";
 import type { WallPoster } from "@/lib/wall";
 import styles from "./wall-archive.module.css";
@@ -45,7 +45,12 @@ function Thumbnail({
   );
 }
 
-export function WallArchive({ posters, active, onExplore, onOpen }: Props) {
+export const WallArchive = memo(function WallArchive({
+  posters,
+  active,
+  onExplore,
+  onOpen,
+}: Props) {
   const [tab, setTab] = useState("posters");
   const [search, setSearch] = useState("");
   const [collection, setCollection] = useState<string | null>(null);
@@ -171,4 +176,4 @@ export function WallArchive({ posters, active, onExplore, onOpen }: Props) {
       )}
     </section>
   );
-}
+});

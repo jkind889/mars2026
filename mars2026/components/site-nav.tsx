@@ -3,8 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCart } from "@/components/cart-provider";
-import { LogoutButton } from "@/components/logout-button";
+import dynamic from "next/dynamic";
 import { ThemeSwitcher } from "@/components/theme-switcher";
+
+const LogoutButton = dynamic(() =>
+  import("@/components/logout-button").then((m) => m.LogoutButton),
+);
 
 const links = [
   { href: "/commissions", label: "Commissions" },
@@ -56,6 +60,7 @@ export function SiteNav({ userEmail }: { userEmail: string | null }) {
       <div className="site-nav-actions">
         <ThemeSwitcher />
         <Link
+          prefetch={false}
           href="/cart"
           className={isCartActive ? "is-active" : undefined}
           aria-current={isCartActive ? "page" : undefined}
@@ -66,6 +71,7 @@ export function SiteNav({ userEmail }: { userEmail: string | null }) {
           <div className="site-user">
             <Link
               className="site-user-email"
+              prefetch={false}
               href="/account/orders"
               title={userEmail}
             >
@@ -75,8 +81,12 @@ export function SiteNav({ userEmail }: { userEmail: string | null }) {
           </div>
         ) : (
           <div className="site-auth-links" aria-label="Account">
-            <Link href="/auth/login">Log in</Link>
-            <Link href="/auth/sign-up">Sign up</Link>
+            <Link prefetch={false} href="/auth/login">
+              Log in
+            </Link>
+            <Link prefetch={false} href="/auth/sign-up">
+              Sign up
+            </Link>
           </div>
         )}
       </div>

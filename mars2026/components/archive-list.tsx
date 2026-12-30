@@ -1,37 +1,52 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
 import type { CatalogPoster } from "@/lib/wall-catalog";
+import { posterPath } from "@/lib/wall-route";
+
+type ArchivePoster = Omit<CatalogPoster, "variants" | "description">;
+
+const yearFormat = new Intl.DateTimeFormat("en-US", { year: "numeric" });
 
 function posterYear(createdAt: string | null) {
   if (!createdAt) return "—";
 
-  return new Intl.DateTimeFormat("en-US", { year: "numeric" }).format(
-    new Date(createdAt),
-  );
+  return yearFormat.format(new Date(createdAt));
 }
 
 function posterFocus(collection: string | null) {
   return collection?.trim() || "Poster · Print";
 }
 
-export default function ArchiveList({ posters }: { posters: CatalogPoster[] }) {
+export default function ArchiveList({ posters }: { posters: ArchivePoster[] }) {
   const [activeId, setActiveId] = useState(posters[0]?.id ?? null);
   const [query, setQuery] = useState("");
   const [layout, setLayout] = useState<"list" | "grid">("list");
   const normalizedQuery = query.trim().toLocaleLowerCase();
-  const filteredPosters = normalizedQuery
-    ? posters.filter((poster) =>
-        [poster.title, poster.collection ?? "", posterYear(poster.created_at)]
-          .join(" ")
-          .toLocaleLowerCase()
-          .includes(normalizedQuery),
-      )
-    : posters;
-  const posterNumberById = new Map(
-    posters.map((poster, index) => [poster.id, index + 1]),
+  const rows = useMemo(
+    () =>
+      posters.map((poster, index) => {
+        const year = posterYear(poster.created_at);
+        return {
+          ...poster,
+          year,
+          number: String(index + 1).padStart(2, "0"),
+          href: posterPath(poster, true),
+          search: [poster.title, poster.collection, year]
+            .join(" ")
+            .toLocaleLowerCase(),
+        };
+      }),
+    [posters],
+  );
+  const filteredPosters = useMemo(
+    () =>
+      normalizedQuery
+        ? rows.filter((row) => row.search.includes(normalizedQuery))
+        : rows,
+    [normalizedQuery, rows],
   );
   const activePoster =
     filteredPosters.find((poster) => poster.id === activeId) ??
@@ -50,12 +65,12 @@ export default function ArchiveList({ posters }: { posters: CatalogPoster[] }) {
             role="search"
             aria-label="Search poster archive"
           >
-          <div className="archive-search-meta">
-            <label htmlFor="archive-search">Search archive</label>
-            <span role="status" aria-live="polite">
-              {resultCount} posters
-            </span>
-          </div>
+            <div className="archive-search-meta">
+              <label htmlFor="archive-search">Search archive</label>
+              <span role="status" aria-live="polite">
+                {resultCount} posters
+              </span>
+            </div>
             <Input
               id="archive-search"
               type="search"
@@ -97,61 +112,77 @@ export default function ArchiveList({ posters }: { posters: CatalogPoster[] }) {
         </div>
 
         <div className={`archive-results-wrap is-${layout}`}>
-        <div className="archive-table-wrap">
-          <div className="archive-table-head" aria-hidden="true">
-            <span>No.</span>
-            <span>Title</span>
-            <span>Collection</span>
-            <span>Year</span>
-          </div>
+          {layout === "list" && (
+            <div className="archive-table-wrap">
+              <div className="archive-table-head" aria-hidden="true">
+                <span>No.</span>
+                <span>Title</span>
+                <span>Collection</span>
+                <span>Year</span>
+              </div>
 
-          <div className="archive-table" id="archive-results">
-            {filteredPosters.length ? (
-              filteredPosters.map((poster) => (
-                <Link
-                  className={`archive-row${poster.id === activePoster?.id ? " is-active" : ""}`}
-                  href={`/posters/${poster.slug}?view=archive`}
-                  key={poster.id}
-                  onFocus={() => setActiveId(poster.id)}
-                  onMouseEnter={() => setActiveId(poster.id)}
-                >
-                  <span className="archive-row-number">
-                    {String(posterNumberById.get(poster.id)).padStart(2, "0")}
-                  </span>
-                  <span className="archive-row-title">{poster.title}</span>
-                  <span className="archive-row-focus">
-                    {posterFocus(poster.collection)}
-                  </span>
-                  <span className="archive-row-year">
-                    {posterYear(poster.created_at)}
-                  </span>
-                </Link>
-              ))
-            ) : (
-              <p className="archive-search-empty">
-                No posters match &ldquo;{query.trim()}&rdquo;.
-              </p>
-            )}
-          </div>
-        </div>
-        {layout === "grid" ? (
-          <div className="archive-grid" id="archive-results">
-            {filteredPosters.length ? filteredPosters.map((poster) => (
-              <Link className="archive-card" href={`/posters/${poster.slug}?view=archive`} key={poster.id}>
-                <div className="archive-card-image">
-                  {poster.thumbnail ? (
-                    <img src={poster.thumbnail ?? undefined} alt="" />
-                  ) : <span>MARS</span>}
-                </div>
-                <div className="archive-card-meta">
-                  <span>{poster.title}</span>
-                  <span>{posterYear(poster.created_at)}</span>
-                </div>
-                <span className="archive-card-focus">{posterFocus(poster.collection)}</span>
-              </Link>
-            )) : <p className="archive-search-empty">No posters match &ldquo;{query.trim()}&rdquo;.</p>}
-          </div>
-        ) : null}
+              <div className="archive-table" id="archive-results">
+                {filteredPosters.length ? (
+                  filteredPosters.map((poster) => (
+                    <Link
+                      className={`archive-row${poster.id === activePoster?.id ? " is-active" : ""}`}
+                      prefetch={false}
+                      href={poster.href}
+                      key={poster.id}
+                      onFocus={() => setActiveId(poster.id)}
+                      onMouseEnter={() => setActiveId(poster.id)}
+                    >
+                      <span className="archive-row-number">
+                        {poster.number}
+                      </span>
+                      <span className="archive-row-title">{poster.title}</span>
+                      <span className="archive-row-focus">
+                        {posterFocus(poster.collection)}
+                      </span>
+                      <span className="archive-row-year">{poster.year}</span>
+                    </Link>
+                  ))
+                ) : (
+                  <p className="archive-search-empty">
+                    No posters match &ldquo;{query.trim()}&rdquo;.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+          {layout === "grid" ? (
+            <div className="archive-grid" id="archive-results">
+              {filteredPosters.length ? (
+                filteredPosters.map((poster) => (
+                  <Link
+                    className="archive-card"
+                    prefetch={false}
+                    href={poster.href}
+                    key={poster.id}
+                  >
+                    <div className="archive-card-image">
+                      {poster.thumbnail ? (
+                        <img loading="lazy" src={poster.thumbnail} alt="" />
+                      ) : (
+                        <span>MARS</span>
+                      )}
+                    </div>
+                    <div className="archive-card-meta">
+                      <span>{poster.title}</span>
+                      <span>{poster.year}</span>
+                    </div>
+                    <span className="archive-card-focus">
+                      {posterFocus(poster.collection)}
+                    </span>
+                  </Link>
+                ))
+              ) : (
+                <p className="archive-search-empty">
+                  No posters match &ldquo;{query.trim()}&rdquo;.
+                </p>
+              )}
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -172,7 +203,9 @@ export default function ArchiveList({ posters }: { posters: CatalogPoster[] }) {
         <div className="archive-preview-caption">
           <span>{activePoster?.title ?? "No matching poster"}</span>
           {activePoster ? (
-            <Link href={`/posters/${activePoster.slug}?view=archive`}>View poster</Link>
+            <Link prefetch={false} href={activePoster.href}>
+              View poster
+            </Link>
           ) : null}
         </div>
       </aside>

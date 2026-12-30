@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import type { WallPoster } from "@/lib/wall";
 import {
@@ -241,7 +241,12 @@ function mountSurface(
   };
 }
 
-export function WallSurface({ posters, active, onOpen, resetKey }: Props) {
+export const WallSurface = memo(function WallSurface({
+  posters,
+  active,
+  onOpen,
+  resetKey,
+}: Props) {
   const wall = useRef<HTMLElement>(null);
   const slider = useRef<HTMLInputElement>(null);
   const controller = useRef<ReturnType<typeof mountSurface> | null>(null);
@@ -357,4 +362,4 @@ export function WallSurface({ posters, active, onOpen, resetKey }: Props) {
       </div>
     </div>
   );
-}
+});

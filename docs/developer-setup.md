@@ -72,3 +72,42 @@ Tests currently cover pure validation, idempotency identifiers, return-path
 sanitization, checkout status mapping, polling delays, and cart subtraction.
 There are no repository-owned integration tests for Supabase policies, the
 checkout RPC, Stripe Session creation, webhook delivery, or page rendering.
+
+## Storefront performance audit
+
+Build the app and start it locally in production mode. Run the following
+from the application directory in another terminal. The temporary directory
+keeps the audit tools out of the storefront dependencies.
+
+```sh
+audit_dir=$(mktemp -d)
+cp scripts/audit-storefront.mjs "$audit_dir/"
+npm install --prefix "$audit_dir" playwright
+"$audit_dir/node_modules/.bin/playwright" install chromium
+node "$audit_dir/audit-storefront.mjs" 3000 vvon-ii
+```
+
+Supply the local port and an active poster slug. Set `CHROMIUM_PATH` to use
+an existing Chromium executable. Compare builds with the same browser,
+catalog and viewport. Each route gets a fresh signed-out context and a
+2.5-second sampling window after its first visible result. HTML bytes are
+decoded, JavaScript bytes are encoded, and route requests count Next.js
+`_rsc` resource entries. Counts can vary with network and browser scheduling.
+
+With the 73-poster catalog, the integration baseline (`b41dffb`) and the
+first refactor measured as follows in local Chromium.
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Mobile wall JavaScript bytes | 276,973 | 214,765 |
+| Mobile wall DOM elements | 404 | 229 |
+| Mobile direct poster image requests | 29 | 2 |
+| Desktop direct poster image requests | 36 | 2 |
+| Desktop archive list route requests | 151 | 20 |
+| Archive list HTML bytes | 153,128 | 132,218 |
+
+A direct poster should have zero wall tiles and archive thumbnails until
+the visitor opens a gallery. After visiting both galleries, manually check
+that back navigation preserves wall zoom, pan, archive search and scroll.
+Resource counts measure work performed. Use repeated traces on target
+devices to assess real-world load time.

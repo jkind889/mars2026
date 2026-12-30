@@ -10,6 +10,7 @@ import {
 import { usePathname, useSearchParams } from "next/navigation";
 import { ChevronLeft, ShoppingBag } from "lucide-react";
 import { useCart } from "@/components/cart-provider";
+import { wallRoute, posterPath } from "@/lib/wall-route";
 import type { WallPoster } from "@/lib/wall";
 import { WallArchive } from "./wall-archive";
 import { WallMenu } from "./wall-menu";
@@ -24,12 +25,11 @@ import {
 } from "./transitions";
 import styles from "./poster-wall.module.css";
 
-function posterPath(poster: WallPoster, archive = false, variantId?: number) {
-  const path = "/posters/" + encodeURIComponent(poster.slug);
-  const params = new URLSearchParams();
-  if (archive) params.set("view", "archive");
-  if (variantId) params.set("variant", String(variantId));
-  return params.size ? path + "?" + params : path;
+// Delay each gallery until first use, then preserve its local state on back.
+function useVisited(active: boolean) {
+  const [visited, setVisited] = useState(active);
+  if (active && !visited) setVisited(true);
+  return active || visited;
 }
 
 export function PosterWall({ posters }: { posters: WallPoster[] }) {
@@ -46,17 +46,11 @@ export function PosterWall({ posters }: { posters: WallPoster[] }) {
   const [editing, setEditing] = useState<number | null>(null);
   const [selection, setSelection] = useState<WallPoster[] | null>(null);
   const opener = useRef<HTMLElement | null>(null);
-  const archive = path === "/archive" || query.get("view") === "archive";
+  const { archive, mode, poster } = wallRoute(path, query.get("view"), posters);
   const previousArchive = useRef(archive);
   const suffix = archive ? "?view=archive" : "";
-  const poster = posters.find((p) => posterPath(p) === path);
-  const mode = poster
-    ? "detail"
-    : path === "/cart"
-      ? "cart"
-      : archive
-        ? "archive"
-        : "wall";
+  const showWall = useVisited(mode === "wall");
+  const showArchive = useVisited(mode === "archive");
   const browsing = mode === "wall" || mode === "archive";
   const editId = mode === "detail" ? editing : null;
 
@@ -66,9 +60,9 @@ export function PosterWall({ posters }: { posters: WallPoster[] }) {
       : posters;
   const index = poster ? sequence.indexOf(poster) : -1;
 
-  function switchView() {
+  const switchView = useCallback(() => {
     window.history.pushState(null, "", archive ? "/" : "/archive");
-  }
+  }, [archive]);
 
   const capture = useCallback(() => {
     if (!root.current) return;
@@ -145,23 +139,25 @@ export function PosterWall({ posters }: { posters: WallPoster[] }) {
   useLayoutEffect(() => {
     const gallery = root.current;
     if (!gallery) return;
-    const targets = visibleImages(gallery, mode);
-    const original = origin.current;
-    if (
-      browsing &&
-      original?.isConnected &&
-      original.getBoundingClientRect().width
-    ) {
-      targets.set(
-        Number(original.dataset.wallPoster ?? original.dataset.archivePoster),
-        original,
-      );
+    if (sources.current.size) {
+      const targets = visibleImages(gallery, mode);
+      const original = origin.current;
+      if (
+        browsing &&
+        original?.isConnected &&
+        original.getBoundingClientRect().width
+      ) {
+        targets.set(
+          Number(original.dataset.wallPoster ?? original.dataset.archivePoster),
+          original,
+        );
+      }
+      for (const [id, from] of sources.current) {
+        const to = targets.get(id);
+        if (to) fly(from, to);
+      }
+      sources.current.clear();
     }
-    for (const [id, from] of sources.current) {
-      const to = targets.get(id);
-      if (to) fly(from, to);
-    }
-    sources.current.clear();
     if (browsing) {
       // Focus the region, not the search field, to keep phone keyboards closed.
       if (previousArchive.current !== archive) {
@@ -201,23 +197,27 @@ export function PosterWall({ posters }: { posters: WallPoster[] }) {
           onReset={() => setResetKey((k) => k + 1)}
         />
         <div className={styles.canvas}>
-          <WallSurface
-            posters={posters}
-            active={mode === "wall"}
-            onOpen={open}
-            resetKey={resetKey}
-          />
+          {showWall && (
+            <WallSurface
+              posters={posters}
+              active={mode === "wall"}
+              onOpen={open}
+              resetKey={resetKey}
+            />
+          )}
           {!archive && !posters.length && (
             <div className={styles.message}>
               No posters have been added yet.
             </div>
           )}
-          <WallArchive
-            posters={posters}
-            active={archive}
-            onExplore={switchView}
-            onOpen={open}
-          />
+          {showArchive && (
+            <WallArchive
+              posters={posters}
+              active={archive}
+              onExplore={switchView}
+              onOpen={open}
+            />
+          )}
         </div>
       </div>
       {!browsing && (

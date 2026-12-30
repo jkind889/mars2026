@@ -19,12 +19,33 @@ async function ArchivePageContent() {
         <p className="archive-kicker">Poster archive · Available prints</p>
         <h1 id="archive-title">A collection of printed work.</h1>
         <p>
-          Browse every available poster for sale as well as any other poster I&apos;ve made.
+          Browse every available poster for sale as well as any other poster
+          I&apos;ve made.
         </p>
       </section>
 
       {posters.length ? (
-        <ArchiveList posters={posters} />
+        <ArchiveList
+          posters={posters.map(
+            ({
+              id,
+              title,
+              slug,
+              collection,
+              created_at,
+              thumbnail,
+              preview,
+            }) => ({
+              id,
+              title,
+              slug,
+              collection,
+              created_at,
+              thumbnail,
+              preview,
+            }),
+          )}
+        />
       ) : (
         <p className="archive-empty">No posters have been added yet.</p>
       )}
