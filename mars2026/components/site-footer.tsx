@@ -1,31 +1,25 @@
 import Link from "next/link";
+import styles from "./site-studio.module.css";
 
 const footerLinks = [
+  { href: "/", label: "Poster wall" },
   { href: "/archive", label: "Archive" },
   { href: "/commissions", label: "Commissions" },
-  { href: "/contact", label: "Contact" },
   { href: "/about", label: "About" },
+  { href: "/contact", label: "Contact" },
 ];
 
 export function SiteFooter() {
   return (
-    <footer className="site-footer">
-      <div className="site-footer-intro">
-        <Link className="site-footer-brand" href="/" aria-label="MARS home">
-          MARS
-        </Link>
-        <span>Posters, commissions, and visual work.</span>
-      </div>
-
-      <nav className="site-footer-links" aria-label="Footer navigation">
+    <footer className={styles.footer}>
+      <span>© MARS</span>
+      <nav className={styles.footerLinks} aria-label="Footer navigation">
         {footerLinks.map((link) => (
-          <Link href={link.href} key={link.href}>
+          <Link href={link.href} key={link.href} prefetch={false}>
             {link.label}
           </Link>
         ))}
       </nav>
-
-      <span className="site-footer-copyright">© MARS</span>
     </footer>
   );
 }

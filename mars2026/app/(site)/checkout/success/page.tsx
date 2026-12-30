@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CheckoutSuccessStatus } from "@/components/checkout-success-status";
+import styles from "@/components/site-studio.module.css";
 import {
   checkoutOrderIsPaid,
   isValidCheckoutSessionId,
@@ -141,29 +142,25 @@ async function CheckoutSuccessContent({
   }
 
   return (
-    <main className="mx-auto flex min-h-svh max-w-2xl flex-col justify-center p-6">
-      <p className="text-sm uppercase tracking-[0.2em] text-muted-foreground">
-        Checkout
-      </p>
-      <CheckoutSuccessStatus
-        key={`${validatedSessionId ?? "unverified"}:${validatedOrderId ?? "none"}`}
-        initialOrderNumber={orderNumber}
-        initialPaymentState={paymentState}
-        orderId={validatedOrderId}
-        purchasedItems={purchasedItems}
-        sessionId={validatedSessionId}
-      />
+    <main className={styles.authStage}>
+      <div className={styles.authCard} style={{ maxWidth: 520 }}>
+        <CheckoutSuccessStatus
+          key={`${validatedSessionId ?? "unverified"}:${validatedOrderId ?? "none"}`}
+          initialOrderNumber={orderNumber}
+          initialPaymentState={paymentState}
+          orderId={validatedOrderId}
+          purchasedItems={purchasedItems}
+          sessionId={validatedSessionId}
+        />
 
-      <div className="mt-8 flex flex-wrap gap-3">
-        <Link
-          className="rounded bg-foreground px-5 py-3 text-background"
-          href="/account/orders"
-        >
-          View orders
-        </Link>
-        <Link className="rounded border px-5 py-3" href="/archive">
-          Browse more posters
-        </Link>
+        <div className={styles.emptyActions}>
+          <Link className={styles.primaryBtn} href="/account/orders">
+            View orders
+          </Link>
+          <Link className={styles.secondaryBtn} href="/archive">
+            Browse more posters
+          </Link>
+        </div>
       </div>
     </main>
   );

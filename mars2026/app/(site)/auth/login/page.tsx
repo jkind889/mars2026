@@ -1,4 +1,5 @@
 import { LoginForm } from "@/components/login-form";
+import styles from "@/components/site-studio.module.css";
 import { safeReturnTo } from "@/lib/auth-redirect";
 import { Suspense } from "react";
 
@@ -12,11 +13,9 @@ async function LoginPageContent({ searchParams }: LoginPageProps) {
   const { returnTo } = await searchParams;
 
   return (
-    <div className="flex min-h-svh w-full items-center justify-center p-6 md:p-10">
-      <div className="w-full max-w-sm">
-        <LoginForm returnTo={safeReturnTo(returnTo)} />
-      </div>
-    </div>
+    <main className={styles.authStage}>
+      <LoginForm returnTo={safeReturnTo(returnTo)} />
+    </main>
   );
 }
 

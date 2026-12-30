@@ -3,91 +3,81 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCart } from "@/components/cart-provider";
+import { WallStar } from "@/components/wall/wall-star";
 import dynamic from "next/dynamic";
-import { ThemeSwitcher } from "@/components/theme-switcher";
+import styles from "./site-studio.module.css";
 
 const LogoutButton = dynamic(() =>
   import("@/components/logout-button").then((m) => m.LogoutButton),
 );
 
 const links = [
-  { href: "/commissions", label: "Commissions" },
-  { href: "/contact", label: "Contact" },
+  { href: "/", label: "Poster wall" },
   { href: "/archive", label: "Archive" },
+  { href: "/commissions", label: "Commissions" },
   { href: "/about", label: "About" },
+  { href: "/contact", label: "Contact" },
 ];
-
-function isActivePath(pathname: string, href: string) {
-  if (href === "/commissions") return pathname === "/commissions";
-  if (href === "/contact") return pathname.startsWith("/contact");
-  if (href === "/about") return pathname.startsWith("/about");
-  return (
-    pathname.startsWith("/archive") ||
-    pathname.startsWith("/gallery") ||
-    pathname.startsWith("/posters")
-  );
-}
 
 export function SiteNav({ userEmail }: { userEmail: string | null }) {
   const pathname = usePathname();
   const { itemCount, isHydrated } = useCart();
-  const isCartActive = pathname.startsWith("/cart");
-  const className = pathname === "/" ? "site-nav site-nav-home" : "site-nav";
 
   return (
-    <header className={className}>
-      <Link className="site-brand" href="/" aria-label="MARS home">
-        MARS
+    <header className={styles.nav}>
+      <Link className={styles.brand} href="/" aria-label="mars home">
+        mars
+        <WallStar />
       </Link>
 
-      <nav className="site-links" aria-label="Main navigation">
-        {links.map((link) => {
-          const active = isActivePath(pathname, link.href);
-
-          return (
-            <Link
-              href={link.href}
-              key={link.href}
-              className={active ? "is-active" : undefined}
-              aria-current={active ? "page" : undefined}
-            >
-              {link.label}
-            </Link>
-          );
-        })}
+      <nav className={styles.navLinks} aria-label="Main navigation">
+        {links.map((link) => (
+          <Link href={link.href} key={link.href} prefetch={false}>
+            {link.label}
+          </Link>
+        ))}
       </nav>
 
-      <div className="site-nav-actions">
-        <ThemeSwitcher />
-        <Link
-          prefetch={false}
-          href="/cart"
-          className={isCartActive ? "is-active" : undefined}
-          aria-current={isCartActive ? "page" : undefined}
-        >
-          Cart{isHydrated && itemCount ? ` (${itemCount})` : ""}
+      <div className={styles.navActions}>
+        <Link prefetch={false} href="/cart">
+          Cart
+          {isHydrated && itemCount > 0 && (
+            <span className={styles.cartCount}>{itemCount}</span>
+          )}
         </Link>
         {userEmail ? (
-          <div className="site-user">
+          <>
             <Link
-              className="site-user-email"
+              className={styles.userEmail}
               prefetch={false}
               href="/account/orders"
+              aria-current={
+                pathname.startsWith("/account") ? "page" : undefined
+              }
               title={userEmail}
             >
               {userEmail}
             </Link>
-            <LogoutButton className="site-nav-logout" />
-          </div>
+            <LogoutButton className={styles.navLogout} />
+          </>
         ) : (
-          <div className="site-auth-links" aria-label="Account">
-            <Link prefetch={false} href="/auth/login">
+          <>
+            <Link
+              prefetch={false}
+              href="/auth/login"
+              aria-current={pathname === "/auth/login" ? "page" : undefined}
+            >
               Log in
             </Link>
-            <Link prefetch={false} href="/auth/sign-up">
+            <Link
+              prefetch={false}
+              href="/auth/sign-up"
+              className={styles.navPrimary}
+              aria-current={pathname === "/auth/sign-up" ? "page" : undefined}
+            >
               Sign up
             </Link>
-          </div>
+          </>
         )}
       </div>
     </header>

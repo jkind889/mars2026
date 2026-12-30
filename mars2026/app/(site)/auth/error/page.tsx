@@ -1,5 +1,6 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import Link from "next/link";
 import { Suspense } from "react";
+import styles from "@/components/site-studio.module.css";
 
 async function ErrorContent({
   searchParams,
@@ -9,17 +10,11 @@ async function ErrorContent({
   const params = await searchParams;
 
   return (
-    <>
-      {params?.error ? (
-        <p className="text-sm text-muted-foreground">
-          Code error: {params.error}
-        </p>
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          An unspecified error occurred.
-        </p>
-      )}
-    </>
+    <p className={styles.statusCopy}>
+      {params?.error
+        ? `Code error: ${params.error}`
+        : "An unspecified error occurred."}
+    </p>
   );
 }
 
@@ -29,23 +24,21 @@ export default function Page({
   searchParams: Promise<{ error: string }>;
 }) {
   return (
-    <div className="flex min-h-svh w-full items-center justify-center p-6 md:p-10">
-      <div className="w-full max-w-sm">
-        <div className="flex flex-col gap-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-2xl">
-                Sorry, something went wrong.
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Suspense>
-                <ErrorContent searchParams={searchParams} />
-              </Suspense>
-            </CardContent>
-          </Card>
+    <main className={styles.authStage}>
+      <div className={styles.authCard}>
+        <header className={styles.authHeader}>
+          <h1>Something went wrong</h1>
+          <p>We couldn&apos;t finish that authentication step.</p>
+        </header>
+        <Suspense fallback={null}>
+          <ErrorContent searchParams={searchParams} />
+        </Suspense>
+        <div className={styles.statusActions}>
+          <Link href="/auth/login" className={styles.primaryBtn}>
+            Back to log in
+          </Link>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
