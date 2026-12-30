@@ -22,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { WallPanel } from "@/lib/wall-route";
 import { WallMenuPanel } from "./wall-menu-panel";
 import { WallStar } from "./wall-star";
@@ -60,6 +61,7 @@ export function WallMenu({
     () => window.matchMedia(mobileQuery).matches,
     () => false,
   );
+  const router = useRouter();
   const [folded, setFolded] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const rail = useRef<HTMLElement>(null);
@@ -67,6 +69,13 @@ export function WallMenu({
   const fold = useRef<HTMLButtonElement>(null);
   const previous = useRef<WallPanel | null>(panel);
   const closingViaNav = useRef(false);
+  const prefetchedAccount = useRef(false);
+
+  function warmAccount() {
+    if (prefetchedAccount.current) return;
+    prefetchedAccount.current = true;
+    router.prefetch("/account/orders");
+  }
 
   function dismiss(clearPanel = false) {
     if (!clearPanel) closingViaNav.current = true;
@@ -216,7 +225,13 @@ export function WallMenu({
           <ShoppingBag />
           Cart <span className={styles.end}>{count}</span>
         </button>
-        <Link href="/account/orders" prefetch={false} onNavigate={() => dismiss()}>
+        <Link
+          href="/account/orders"
+          prefetch={false}
+          onPointerEnter={warmAccount}
+          onFocus={warmAccount}
+          onNavigate={() => dismiss()}
+        >
           <CircleUserRound />
           Account &amp; orders
         </Link>

@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getServerClaims } from "@/lib/supabase/server";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -20,10 +20,11 @@ function formatDate(iso: string) {
 }
 
 async function OrdersList() {
-  const supabase = await createClient();
-
-  const { data: userData } = await supabase.auth.getClaims();
-  const userId = userData?.claims?.sub;
+  const [claims, supabase] = await Promise.all([
+    getServerClaims(),
+    createClient(),
+  ]);
+  const userId = claims?.sub;
 
   if (!userId) {
     return (

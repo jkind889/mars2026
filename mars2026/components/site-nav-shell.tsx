@@ -1,13 +1,12 @@
-import { createClient } from "@/lib/supabase/server";
+import { getServerClaims } from "@/lib/supabase/server";
 import { hasEnvVars } from "@/lib/utils";
 import { SiteNav } from "@/components/site-nav";
 
 export async function SiteNavShell() {
   if (!hasEnvVars) return <SiteNav userEmail={null} />;
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
+  const claims = await getServerClaims();
   const userEmail =
-    typeof data?.claims?.email === "string" ? data.claims.email : null;
+    typeof claims?.email === "string" ? claims.email : null;
 
   return <SiteNav userEmail={userEmail} />;
 }

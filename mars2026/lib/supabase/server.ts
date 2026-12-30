@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { cache } from "react";
 
 /**
  * Especially important if using Fluid compute: Don't put this client in a
@@ -32,3 +33,10 @@ export async function createClient() {
     },
   );
 }
+
+/** Share auth claims lookup across Server Components within a single request. */
+export const getServerClaims = cache(async () => {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  return data?.claims ?? null;
+});

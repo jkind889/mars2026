@@ -3,13 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCart } from "@/components/cart-provider";
+import { LogoutButton } from "@/components/logout-button";
 import { WallStar } from "@/components/wall/wall-star";
-import dynamic from "next/dynamic";
 import styles from "./site-studio.module.css";
-
-const LogoutButton = dynamic(() =>
-  import("@/components/logout-button").then((m) => m.LogoutButton),
-);
 
 const links = [
   { href: "/", label: "Poster wall" },
