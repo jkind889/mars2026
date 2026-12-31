@@ -1,4 +1,11 @@
-export type ImagePosition = { src: string; rect: DOMRect };
+export type ImageRect = {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+};
+
+export type ImagePosition = { src: string; rect: ImageRect };
 
 export function position(image: HTMLImageElement): ImagePosition {
   return {
@@ -36,10 +43,15 @@ export function visibleImages(
   return images;
 }
 
-export function fly(from: ImagePosition, target: HTMLElement, intoBag = false) {
+export function fly(
+  from: ImagePosition,
+  target: HTMLElement | ImageRect,
+  intoBag = false,
+) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const start = from.rect;
-  const end = target.getBoundingClientRect();
+  const isElement = target instanceof HTMLElement;
+  const end = isElement ? target.getBoundingClientRect() : target;
   if (!from.src || !start.width || !start.height || !end.width || !end.height)
     return;
 
@@ -69,7 +81,7 @@ export function fly(from: ImagePosition, target: HTMLElement, intoBag = false) {
   const scale =
     "scale(" + end.width / start.width + "," + end.height / start.height + ")";
   const duration = 510;
-  if (!intoBag)
+  if (isElement && !intoBag)
     target.animate(
       [{ opacity: 0 }, { opacity: 0, offset: 0.8 }, { opacity: 1 }],
       duration,

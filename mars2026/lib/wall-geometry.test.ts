@@ -1,7 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { columnWidth, measurePosters, visibleTiles } from "./wall-geometry";
+import {
+  columnWidth,
+  estimatePosterAspect,
+  focusPosterView,
+  hitTestQuad,
+  lookaheadPosterIndices,
+  measurePosters,
+  nearestQuad,
+  quadBounds,
+  visibleQuads,
+  visibleTiles,
+} from "./wall-geometry";
 
 const home = { x: 0, y: 0, zoom: 1 };
 
@@ -136,4 +147,70 @@ test("zoom keeps layout width/height invariant while projecting identical screen
   const homeTiles = visibleTiles(width, height, home, offsets);
   assert.ok(homeTiles.some((tile) => tile.priority === true));
   assert.ok(homeTiles.some((tile) => tile.priority === false));
+});
+
+test("visibleQuads matches visibleTiles keys and hit-tests the center poster", () => {
+  const offsets = measurePosters([0.742, 1.2, 0.8, 0.75, 0.9]);
+  const tiles = visibleTiles(390, 844, home, offsets);
+  const quads = visibleQuads(390, 844, home, offsets);
+  assert.deepEqual(
+    quads.map((q) => q.key),
+    tiles.map((t) => t.key),
+  );
+  assert.deepEqual(
+    quads.map((q) => q.priority),
+    tiles.map((t) => !!t.priority),
+  );
+  const center = hitTestQuad(quads, 195, 422);
+  assert.ok(center);
+  assert.equal(center.key, "0:0:0");
+  const rect = quadBounds(center, 10, 20);
+  assert.ok(rect.width > 0 && rect.height > 0);
+  assert.ok(rect.left <= 195 + 10 && rect.left + rect.width >= 195 + 10);
+  assert.ok(rect.top <= 422 + 20 && rect.top + rect.height >= 422 + 20);
+});
+
+test("focusPosterView brings any poster to the center of the viewport", () => {
+  const offsets = measurePosters([0.742, 1.35, 0.8, 0.7, 1.1, 0.742]);
+  const target = 4;
+  const view = focusPosterView(target, offsets, 0.85);
+  const quads = visibleQuads(400, 800, view, offsets);
+  const hit = hitTestQuad(quads, 200, 400);
+  assert.ok(hit);
+  assert.equal(hit.index, target);
+  const nearest = nearestQuad(quads, target, 400, 800);
+  assert.equal(nearest?.key, hit.key);
+});
+
+test("estimatePosterAspect derives portrait and landscape ratios from variant labels", () => {
+  assert.ok(
+    Math.abs(estimatePosterAspect([{ label: "17x11 Matte" }]) - 17 / 11) < 1e-9,
+  );
+  assert.ok(
+    Math.abs(estimatePosterAspect([{ label: "11 × 17″" }]) - 11 / 17) < 1e-9,
+  );
+  assert.equal(estimatePosterAspect([{ label: "Print" }]), 0.742);
+  assert.equal(estimatePosterAspect([]), 0.742);
+});
+
+test("lookaheadPosterIndices returns offscreen neighboring posters without duplicating visible ones", () => {
+  const offsets = measurePosters(Array(73).fill(0.742));
+  const visible = new Set(
+    visibleQuads(390, 844, { x: 0, y: 0, zoom: 0.85 }, offsets).map(
+      (q) => q.index,
+    ),
+  );
+  const ahead = lookaheadPosterIndices(
+    390,
+    844,
+    { x: 0, y: 0, zoom: 0.85 },
+    offsets,
+    -0.005,
+    0,
+  );
+  assert.ok(ahead.length > 0 && ahead.length <= 24);
+  assert.equal(new Set(ahead).size, ahead.length);
+  for (const idx of ahead) {
+    assert.ok(!visible.has(idx));
+  }
 });

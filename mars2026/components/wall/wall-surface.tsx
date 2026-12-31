@@ -1,6 +1,13 @@
 "use client";
 
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import {
+  memo,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import {
   posterPreviewPrefetchUrl,
@@ -10,36 +17,79 @@ import {
 } from "@/lib/wall";
 import {
   columnWidth,
+  estimatePosterAspect,
+  focusPosterView,
+  hitTestQuad,
+  lookaheadPosterIndices,
   measurePosters,
+  nearestQuad,
+  quadBounds,
+  visibleQuads,
   visibleTiles,
+  type WallQuad,
   type WallTile,
   type WallView,
 } from "@/lib/wall-geometry";
+import type { ImagePosition } from "./transitions";
+import { createWallWebGL } from "./wall-webgl";
 import styles from "./wall-surface.module.css";
 
+export type WallSurfaceHandle = {
+  getPosterPosition: (
+    posterId: number,
+    preferredKey?: string,
+  ) => ImagePosition | null;
+  getVisiblePositions: () => Map<number, ImagePosition>;
+  getAspect: (posterId: number) => number | null;
+  focusPoster: (posterId: number) => void;
+};
+
 type Props = {
+  ref?: Ref<WallSurfaceHandle>;
   posters: WallPoster[];
   active: boolean;
-  onOpen: (poster: WallPoster, source: HTMLImageElement) => void;
+  onOpen: (
+    poster: WallPoster,
+    source: ImagePosition,
+    tileKey?: string,
+    viaKeyboard?: boolean,
+  ) => void;
   resetKey: number;
 };
 
+type Sample = { x: number; y: number; t: number };
+
 type Drag = {
   id: number;
+  startX: number;
+  startY: number;
   x: number;
   y: number;
-  time: number;
-  vx: number;
-  vy: number;
   moved: boolean;
+  hadPinch: boolean;
+  samples: Sample[];
 };
 
-const home = { x: 0, y: 0, zoom: 0.85 };
+type Pinch = {
+  distance: number;
+  zoom: number;
+  midX: number;
+  midY: number;
+};
+
+const home: WallView = { x: 0, y: 0, zoom: 0.85 };
 const clamp = (n: number, min: number, max: number) =>
   Math.max(min, Math.min(n, max));
 const placeholder =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='3' height='4'/%3E";
 const prefetchedPreviews = new Set<string>();
+const ASPECT_CACHE_KEY = "mars-wall-aspects-v1";
+const HOVER_MS = 220;
+const VELOCITY_WINDOW_MS = 90;
+const FLICK_STALE_MS = 45;
+const FRICTION = 0.0042; // exponential decay per ms (~240ms time constant)
+const MAX_VELOCITY = 0.03; // columns per ms
+const STOP_VELOCITY = 0.00004;
 
 function prefetchPreview(preview: string | null) {
   if (typeof window === "undefined") return;
@@ -51,89 +101,223 @@ function prefetchPreview(preview: string | null) {
   img.src = url;
 }
 
-// Keep high-frequency gesture state outside React. Coalesce pointer, resize and
-// thumbnail measurement events into a single render per animation frame.
+function readAspectCache(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(ASPECT_CACHE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object") return {};
+    return parsed as Record<string, number>;
+  } catch {
+    return {};
+  }
+}
+
+function writeAspectCache(cache: Record<string, number>) {
+  try {
+    localStorage.setItem(ASPECT_CACHE_KEY, JSON.stringify(cache));
+  } catch {
+    // Storage is optional (e.g. private mode or full quota).
+  }
+}
+
+// Keep high-frequency gesture state and WebGL rendering completely outside React.
+// Coalesce pointer, pinch, resize, and texture events into one render per frame
+// and stay idle at 0fps whenever the wall is at rest.
 function mountSurface(
   wall: HTMLElement,
+  canvas: HTMLCanvasElement,
   slider: HTMLInputElement,
-  count: number,
-  tileNodes: Map<string, HTMLButtonElement>,
-  latestTransforms: Map<string, string>,
-  render: (tiles: WallTile[]) => void,
+  posters: readonly WallPoster[],
+  isActive: () => boolean,
+  onOpen: (
+    poster: WallPoster,
+    source: ImagePosition,
+    tileKey?: string,
+    viaKeyboard?: boolean,
+  ) => void,
+  onFallbackTiles: (tiles: WallTile[]) => void,
 ) {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const aspects = Array<number>(count).fill(0.742);
+  const canHover = window.matchMedia("(hover: hover) and (pointer: fine)");
+  const aspectCache = readAspectCache();
+  const measured = new Set<number>();
+  const aspects = posters.map((poster, i) => {
+    const cached = aspectCache[String(poster.id)];
+    if (typeof cached === "number" && Number.isFinite(cached) && cached > 0.1) {
+      measured.add(i);
+      return cached;
+    }
+    return estimatePosterAspect(poster.variants);
+  });
+  const posterIndexById = new Map<number, number>(
+    posters.map((p, i) => [p.id, i]),
+  );
+
   let offsets = measurePosters(aspects);
+  let dirtyOffsets = false;
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  let view: WallView = { ...home };
   let wallWidth = wall.clientWidth;
   let wallHeight = wall.clientHeight;
+  let wallOffsetX = 0;
+  let wallOffsetY = 0;
   let lastSliderZoom = -1;
-  let lastTiles: WallTile[] = [];
-  let dirty = false;
-  let view = { ...home };
+  let lastQuads: WallQuad[] = [];
+  let lastPrefetchX = Infinity;
+  let lastPrefetchY = Infinity;
+  let lastPrefetchZoom = -1;
+  let velocityX = 0;
+  let velocityY = 0;
+
+  const pointers = new Map<number, { x: number; y: number }>();
   let drag: Drag | null = null;
+  let pinch: Pinch | null = null;
   let redraw = 0;
   let animation = 0;
 
-  function draw() {
-    redraw = 0;
-    if (dirty) {
-      offsets = measurePosters(aspects);
-      dirty = false;
-    }
-    const sliderZoom = Math.round(view.zoom * 100);
-    if (sliderZoom !== lastSliderZoom) {
-      lastSliderZoom = sliderZoom;
-      slider.value = String(sliderZoom);
-    }
-    const next = visibleTiles(wallWidth, wallHeight, view, offsets);
-    let canPatchInPlace = next.length === lastTiles.length;
-    if (canPatchInPlace) {
-      for (let i = 0; i < next.length; i++) {
-        const a = next[i];
-        const b = lastTiles[i];
-        if (
-          a.key !== b.key ||
-          a.width !== b.width ||
-          a.height !== b.height ||
-          !tileNodes.has(a.key)
-        ) {
-          canPatchInPlace = false;
-          break;
-        }
-      }
-    }
-    lastTiles = next;
-    if (canPatchInPlace) {
-      for (let i = 0; i < next.length; i++) {
-        const tile = next[i];
-        latestTransforms.set(tile.key, tile.transform);
-        tileNodes.get(tile.key)!.style.transform = tile.transform;
-      }
-      return;
-    }
-    latestTransforms.clear();
-    for (let i = 0; i < next.length; i++) {
-      latestTransforms.set(next[i].key, next[i].transform);
-    }
-    render(next);
-  }
+  let hoveredKey: string | null = null;
+  let hoverKeyForDraw: string | null = null;
+  let hoverFrom = 0;
+  let hoverTarget = 0;
+  let hoverAmount = 0;
+  let hoverStart = 0;
+
+  let renderer: ReturnType<typeof createWallWebGL> = null;
 
   function schedule() {
     if (!redraw) redraw = requestAnimationFrame(draw);
   }
 
-  function measure(index: number, image: HTMLImageElement) {
-    if (!image.naturalWidth || !image.naturalHeight) return;
-    const ratio = image.naturalWidth / image.naturalHeight;
-    if (aspects[index] !== ratio) {
-      aspects[index] = ratio;
-      dirty = true;
+  function scheduleAspectSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => writeAspectCache(aspectCache), 400);
+  }
+
+  function measure(index: number, aspect: number) {
+    if (!Number.isFinite(aspect) || aspect <= 0) return;
+    measured.add(index);
+    const poster = posters[index];
+    const rounded = Math.round(aspect * 1000) / 1000;
+    if (poster && aspectCache[String(poster.id)] !== rounded) {
+      aspectCache[String(poster.id)] = rounded;
+      scheduleAspectSave();
+    }
+    if (Math.abs(aspects[index] - aspect) > 0.005) {
+      aspects[index] = aspect;
+      dirtyOffsets = true;
+      schedule();
+    }
+  }
+
+  renderer = createWallWebGL(canvas, posters, measure, schedule);
+  const usingWebGL = renderer !== null;
+
+  function syncSize() {
+    wallWidth = wall.clientWidth;
+    wallHeight = wall.clientHeight;
+    const rect = wall.getBoundingClientRect();
+    wallOffsetX = rect.left;
+    wallOffsetY = rect.top;
+    renderer?.resize(wallWidth, wallHeight);
+  }
+
+  function setHover(nextKey: string | null) {
+    if (nextKey === hoveredKey) return;
+    hoveredKey = nextKey;
+    const now = performance.now();
+    if (nextKey) {
+      hoverKeyForDraw = nextKey;
+      hoverFrom = 0;
+      hoverTarget = 1;
+      hoverStart = now;
+    } else if (hoverKeyForDraw) {
+      hoverFrom = hoverAmount;
+      hoverTarget = 0;
+      hoverStart = now;
+    }
+    schedule();
+  }
+
+  function triggerLookahead() {
+    if (!usingWebGL || !renderer || !wallWidth || !wallHeight) return;
+    const movedEnough =
+      Math.hypot(view.x - lastPrefetchX, view.y - lastPrefetchY) > 0.18 ||
+      Math.abs(view.zoom - lastPrefetchZoom) > 0.06;
+    if (!movedEnough) return;
+    const done = renderer.prefetch(
+      lookaheadPosterIndices(
+        wallWidth,
+        wallHeight,
+        view,
+        offsets,
+        velocityX,
+        velocityY,
+      ),
+    );
+    if (done) {
+      lastPrefetchX = view.x;
+      lastPrefetchY = view.y;
+      lastPrefetchZoom = view.zoom;
+    }
+  }
+
+  function draw() {
+    redraw = 0;
+    if (dirtyOffsets) {
+      offsets = measurePosters(aspects);
+      dirtyOffsets = false;
+    }
+
+    const sliderZoom = Math.round(view.zoom * 100);
+    if (sliderZoom !== lastSliderZoom) {
+      lastSliderZoom = sliderZoom;
+      slider.value = String(sliderZoom);
+    }
+
+    if (!usingWebGL) {
+      lastQuads = visibleQuads(wallWidth, wallHeight, view, offsets);
+      onFallbackTiles(visibleTiles(wallWidth, wallHeight, view, offsets));
+      return;
+    }
+
+    const now = performance.now();
+    let animatingHover = false;
+    if (hoverKeyForDraw) {
+      const progress = reduce.matches
+        ? 1
+        : clamp((now - hoverStart) / HOVER_MS, 0, 1);
+      const ease = 1 - (1 - progress) ** 3;
+      hoverAmount = hoverFrom + (hoverTarget - hoverFrom) * ease;
+      if (progress < 1) {
+        animatingHover = true;
+      } else if (hoverTarget === 0) {
+        hoverKeyForDraw = null;
+        hoverAmount = 0;
+      }
+    }
+
+    lastQuads = visibleQuads(wallWidth, wallHeight, view, offsets);
+    const needsMore = renderer!.render(
+      lastQuads,
+      wallWidth,
+      wallHeight,
+      hoverKeyForDraw,
+      hoverAmount,
+      reduce.matches,
+    );
+
+    triggerLookahead();
+
+    if (animatingHover || needsMore) {
       schedule();
     }
   }
 
   function moveTo(end: WallView, duration = 420) {
     cancelAnimationFrame(animation);
+    velocityX = 0;
+    velocityY = 0;
     const start = performance.now();
     const from = { ...view };
     function tick(now: number) {
@@ -153,19 +337,74 @@ function mountSurface(
     animation = requestAnimationFrame(tick);
   }
 
-  function setZoom(value: number) {
+  function coast(vx0: number, vy0: number) {
     cancelAnimationFrame(animation);
-    view.zoom = clamp(value, 0.7, 1.65);
+    velocityX = clamp(vx0, -MAX_VELOCITY, MAX_VELOCITY);
+    velocityY = clamp(vy0, -MAX_VELOCITY, MAX_VELOCITY);
+    let lastTime = performance.now();
+    function tick(now: number) {
+      const dt = Math.min(32, Math.max(1, now - lastTime));
+      lastTime = now;
+      const decay = Math.exp(-FRICTION * dt);
+      const factor = (1 - decay) / FRICTION;
+      view.x += velocityX * factor;
+      view.y += velocityY * factor;
+      velocityX *= decay;
+      velocityY *= decay;
+      cancelAnimationFrame(redraw);
+      draw();
+      if (Math.hypot(velocityX, velocityY) > STOP_VELOCITY) {
+        animation = requestAnimationFrame(tick);
+      } else {
+        velocityX = 0;
+        velocityY = 0;
+        animation = 0;
+      }
+    }
+    animation = requestAnimationFrame(tick);
+  }
+
+  function zoomAt(nextZoom: number, anchorX?: number, anchorY?: number) {
+    cancelAnimationFrame(animation);
+    velocityX = 0;
+    velocityY = 0;
+    const clamped = clamp(nextZoom, 0.7, 1.65);
+    if (
+      anchorX !== undefined &&
+      anchorY !== undefined &&
+      wallWidth > 0 &&
+      wallHeight > 0 &&
+      clamped !== view.zoom
+    ) {
+      const oldStep = columnWidth(wallWidth, wallHeight, view.zoom);
+      const newStep = columnWidth(wallWidth, wallHeight, clamped);
+      const relX = anchorX - wallOffsetX - wallWidth / 2;
+      const relY = anchorY - wallOffsetY - wallHeight / 2;
+      view.x += relX * (1 / newStep - 1 / oldStep);
+      view.y += relY * (1 / newStep - 1 / oldStep);
+    }
+    view.zoom = clamped;
     schedule();
+  }
+
+  function setZoom(value: number) {
+    zoomAt(value);
   }
 
   function wheel(event: WheelEvent) {
     event.preventDefault();
+    setHover(null);
     if (event.ctrlKey || event.metaKey) {
-      setZoom(view.zoom * Math.exp(-event.deltaY * 0.012));
+      zoomAt(
+        view.zoom * Math.exp(-event.deltaY * 0.012),
+        event.clientX,
+        event.clientY,
+      );
       return;
     }
     cancelAnimationFrame(animation);
+    velocityX = 0;
+    velocityY = 0;
     const step = columnWidth(wallWidth, wallHeight, view.zoom);
     const unit =
       event.deltaMode === 1
@@ -178,69 +417,272 @@ function mountSurface(
     schedule();
   }
 
-  function down(event: PointerEvent) {
-    if (event.button !== 0 || !event.isPrimary) return;
-    cancelAnimationFrame(animation);
-    drag = {
-      id: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
-      time: event.timeStamp,
-      vx: 0,
-      vy: 0,
-      moved: false,
+  function pairPoints():
+    | [{ x: number; y: number }, { x: number; y: number }]
+    | null {
+    if (pointers.size < 2) return null;
+    const it = pointers.values();
+    const a = it.next().value;
+    const b = it.next().value;
+    return a && b ? [a, b] : null;
+  }
+
+  function beginPinch() {
+    const pair = pairPoints();
+    if (!pair) return;
+    const [a, b] = pair;
+    pinch = {
+      distance: Math.max(10, Math.hypot(b.x - a.x, b.y - a.y)),
+      zoom: view.zoom,
+      midX: (a.x + b.x) / 2,
+      midY: (a.y + b.y) / 2,
     };
+    if (drag) {
+      drag.moved = true;
+      drag.hadPinch = true;
+      drag.samples.length = 0;
+    }
+    wall.classList.add(styles.panning);
+    setHover(null);
+  }
+
+  function down(event: PointerEvent) {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (usingWebGL && event.target !== canvas && event.target !== wall) return;
+    cancelAnimationFrame(animation);
+    velocityX = 0;
+    velocityY = 0;
+
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+    if (pointers.size === 1) {
+      if (usingWebGL && isActive()) {
+        const hit = hitTestQuad(
+          lastQuads,
+          event.clientX - wallOffsetX,
+          event.clientY - wallOffsetY,
+        );
+        if (hit && posters[hit.index]) {
+          prefetchPreview(posters[hit.index].preview);
+        }
+      }
+      if (usingWebGL && event.isTrusted) {
+        try {
+          wall.setPointerCapture(event.pointerId);
+        } catch {
+          // Ignore synthetic or detached pointers.
+        }
+      }
+      drag = {
+        id: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        x: event.clientX,
+        y: event.clientY,
+        moved: false,
+        hadPinch: false,
+        samples: [{ x: event.clientX, y: event.clientY, t: event.timeStamp }],
+      };
+    } else if (pointers.size === 2) {
+      if (event.isTrusted) {
+        try {
+          wall.setPointerCapture(event.pointerId);
+        } catch {
+          // Ignore synthetic or detached pointers.
+        }
+      }
+      beginPinch();
+    }
   }
 
   function move(event: PointerEvent) {
-    if (!drag || event.pointerId !== drag.id) return;
-    if (event.pointerType === "mouse" && !(event.buttons & 1)) {
-      stop();
-      return;
-    }
-    const dx = event.clientX - drag.x;
-    const dy = event.clientY - drag.y;
-    if (!drag.moved) {
-      if (Math.hypot(dx, dy) < 5) return;
-      // Capture only after crossing the threshold so ordinary taps stay native
-      // button clicks, while dragging across other posters never opens one.
-      if (event.isTrusted) wall.setPointerCapture(event.pointerId);
-      drag.moved = true;
-      wall.classList.add(styles.panning);
+    const tracked = pointers.get(event.pointerId);
+    if (tracked) {
+      tracked.x = event.clientX;
+      tracked.y = event.clientY;
     }
 
-    const step = columnWidth(wallWidth, wallHeight, view.zoom);
-    const dt = Math.max(8, event.timeStamp - drag.time);
-    drag.vx = drag.vx * 0.6 + (0.4 * dx) / step / dt;
-    drag.vy = drag.vy * 0.6 + (0.4 * dy) / step / dt;
-    drag.time = event.timeStamp;
-    drag.x = event.clientX;
-    drag.y = event.clientY;
-    view.x += dx / step;
-    view.y += dy / step;
-    schedule();
+    if (pinch && pointers.size >= 2) {
+      const pair = pairPoints();
+      if (!pair) return;
+      const [a, b] = pair;
+      const dist = Math.max(10, Math.hypot(b.x - a.x, b.y - a.y));
+      const midX = (a.x + b.x) / 2;
+      const midY = (a.y + b.y) / 2;
+      const oldStep = columnWidth(wallWidth, wallHeight, view.zoom);
+      const nextZoom = clamp(pinch.zoom * (dist / pinch.distance), 0.7, 1.65);
+      const newStep = columnWidth(wallWidth, wallHeight, nextZoom);
+      const relX = midX - wallOffsetX - wallWidth / 2;
+      const relY = midY - wallOffsetY - wallHeight / 2;
+      view.x +=
+        relX * (1 / newStep - 1 / oldStep) + (midX - pinch.midX) / newStep;
+      view.y +=
+        relY * (1 / newStep - 1 / oldStep) + (midY - pinch.midY) / newStep;
+      view.zoom = nextZoom;
+      pinch.midX = midX;
+      pinch.midY = midY;
+      schedule();
+      return;
+    }
+
+    if (drag && event.pointerId === drag.id) {
+      if (event.pointerType === "mouse" && !(event.buttons & 1)) {
+        stop();
+        return;
+      }
+      const dx = event.clientX - drag.x;
+      const dy = event.clientY - drag.y;
+      if (!drag.moved) {
+        if (
+          Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) <
+          5
+        ) {
+          return;
+        }
+        if (!usingWebGL && event.isTrusted) {
+          wall.setPointerCapture(event.pointerId);
+        }
+        drag.moved = true;
+        wall.classList.add(styles.panning);
+        setHover(null);
+      }
+
+      const step = columnWidth(wallWidth, wallHeight, view.zoom);
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+      drag.samples.push({
+        x: event.clientX,
+        y: event.clientY,
+        t: event.timeStamp,
+      });
+      const cutoff = event.timeStamp - VELOCITY_WINDOW_MS;
+      while (drag.samples.length > 2 && drag.samples[1].t < cutoff) {
+        drag.samples.shift();
+      }
+
+      view.x += dx / step;
+      view.y += dy / step;
+      velocityX = dx / step / 16;
+      velocityY = dy / step / 16;
+      schedule();
+      return;
+    }
+
+    if (
+      usingWebGL &&
+      !drag &&
+      !pinch &&
+      event.pointerType === "mouse" &&
+      canHover.matches &&
+      isActive()
+    ) {
+      const hit = hitTestQuad(
+        lastQuads,
+        event.clientX - wallOffsetX,
+        event.clientY - wallOffsetY,
+      );
+      setHover(hit ? hit.key : null);
+    }
   }
 
   function stop() {
+    pointers.clear();
     drag = null;
+    pinch = null;
+    velocityX = 0;
+    velocityY = 0;
     cancelAnimationFrame(animation);
     wall.classList.remove(styles.panning);
   }
 
+  function openQuad(quad: WallQuad, viaKeyboard: boolean) {
+    const poster = posters[quad.index];
+    if (!poster || !isActive()) return;
+    const rect = wall.getBoundingClientRect();
+    wallOffsetX = rect.left;
+    wallOffsetY = rect.top;
+    const src =
+      renderer?.getSource(quad.index) ||
+      poster.thumbnail ||
+      poster.preview ||
+      "";
+    onOpen(
+      poster,
+      { src, rect: quadBounds(quad, rect.left, rect.top) },
+      quad.key,
+      viaKeyboard,
+    );
+  }
+
   function up(event: PointerEvent) {
-    if (!drag || event.pointerId !== drag.id) return;
-    const { moved, time, vx, vy } = drag;
-    stop();
-    if (moved && !reduce.matches && event.timeStamp - time < 70) {
-      moveTo(
-        {
-          x: view.x + clamp(vx * 130, -2, 2),
-          y: view.y + clamp(vy * 130, -2, 2),
-          zoom: view.zoom,
-        },
-        440,
-      );
+    pointers.delete(event.pointerId);
+
+    if (pinch) {
+      if (pointers.size < 2) {
+        pinch = null;
+        if (pointers.size === 1) {
+          const [remainingId, pos] = pointers.entries().next().value!;
+          drag = {
+            id: remainingId,
+            startX: pos.x,
+            startY: pos.y,
+            x: pos.x,
+            y: pos.y,
+            moved: true,
+            hadPinch: true,
+            samples: [],
+          };
+        } else {
+          stop();
+        }
+      }
+      return;
     }
+
+    if (!drag || event.pointerId !== drag.id) return;
+    const { moved, hadPinch, samples } = drag;
+    stop();
+
+    if (!moved && !hadPinch) {
+      if (usingWebGL && isActive()) {
+        const rect = wall.getBoundingClientRect();
+        wallOffsetX = rect.left;
+        wallOffsetY = rect.top;
+        const hit = hitTestQuad(
+          lastQuads,
+          event.clientX - rect.left,
+          event.clientY - rect.top,
+        );
+        if (hit) openQuad(hit, false);
+      }
+      return;
+    }
+
+    if (moved && !hadPinch && !reduce.matches && samples.length >= 2) {
+      const latest = samples[samples.length - 1];
+      if (event.timeStamp - latest.t < FLICK_STALE_MS) {
+        const earliest = samples[0];
+        const dt = latest.t - earliest.t;
+        if (dt >= 8) {
+          const step = columnWidth(wallWidth, wallHeight, view.zoom);
+          const vx = (latest.x - earliest.x) / step / dt;
+          const vy = (latest.y - earliest.y) / step / dt;
+          if (Math.hypot(vx, vy) > 0.00025) {
+            coast(vx, vy);
+          }
+        }
+      }
+    }
+  }
+
+  function cancel(event: PointerEvent) {
+    pointers.delete(event.pointerId);
+    if (pointers.size < 2) pinch = null;
+    if (pointers.size === 0) stop();
+  }
+
+  function leave() {
+    setHover(null);
   }
 
   // Native dialogs block new gestures, but a previous fling can still be moving.
@@ -268,62 +710,186 @@ function mountSurface(
     moveTo({ x: view.x - dx, y: view.y - dy * 1.35, zoom: view.zoom });
   }
 
+  function getPosterPosition(
+    posterId: number,
+    preferredKey?: string,
+  ): ImagePosition | null {
+    const index = posterIndexById.get(posterId);
+    if (index === undefined) return null;
+    const poster = posters[index];
+    const quad =
+      (preferredKey
+        ? lastQuads.find((q) => q.key === preferredKey && q.index === index)
+        : null) ?? nearestQuad(lastQuads, index, wallWidth, wallHeight);
+    if (!quad) return null;
+    const rect = wall.getBoundingClientRect();
+    wallOffsetX = rect.left;
+    wallOffsetY = rect.top;
+    const src =
+      renderer?.getSource(index) || poster.thumbnail || poster.preview || "";
+    return { src, rect: quadBounds(quad, rect.left, rect.top) };
+  }
+
+  function getVisiblePositions(): Map<number, ImagePosition> {
+    const result = new Map<number, ImagePosition>();
+    const distances = new Map<number, number>();
+    const rect = wall.getBoundingClientRect();
+    wallOffsetX = rect.left;
+    wallOffsetY = rect.top;
+    const cx = wallWidth / 2;
+    const cy = wallHeight / 2;
+
+    for (const q of lastQuads) {
+      const poster = posters[q.index];
+      if (!poster) continue;
+      const mx = (q.x0 + q.x1) / 2;
+      const my = (q.y0L + q.y1L + q.y0R + q.y1R) / 4;
+      const dist = Math.hypot(mx - cx, my - cy);
+      if (dist < (distances.get(poster.id) ?? Infinity)) {
+        distances.set(poster.id, dist);
+        const src =
+          renderer?.getSource(q.index) ||
+          poster.thumbnail ||
+          poster.preview ||
+          "";
+        result.set(poster.id, {
+          src,
+          rect: quadBounds(q, rect.left, rect.top),
+        });
+      }
+    }
+    return result;
+  }
+
+  function getAspect(posterId: number): number | null {
+    const index = posterIndexById.get(posterId);
+    if (index === undefined || !measured.has(index)) return null;
+    return aspects[index];
+  }
+
+  function centerPoster(index: number) {
+    if (nearestQuad(lastQuads, index, wallWidth, wallHeight)) return;
+    moveTo(focusPosterView(index, offsets, view.zoom), 320);
+  }
+
+  function openPosterByIndex(index: number, viaKeyboard: boolean) {
+    const poster = posters[index];
+    if (!poster || !isActive()) return;
+    prefetchPreview(poster.preview);
+    const quad = nearestQuad(lastQuads, index, wallWidth, wallHeight);
+    if (quad) {
+      openQuad(quad, viaKeyboard);
+      return;
+    }
+    view = focusPosterView(index, offsets, view.zoom);
+    draw();
+    const centered = nearestQuad(lastQuads, index, wallWidth, wallHeight);
+    if (centered) {
+      openQuad(centered, viaKeyboard);
+    } else {
+      const rect = wall.getBoundingClientRect();
+      onOpen(
+        poster,
+        {
+          src:
+            renderer?.getSource(index) ||
+            poster.thumbnail ||
+            poster.preview ||
+            "",
+          rect: {
+            left: rect.left + wallWidth / 2,
+            top: rect.top + wallHeight / 2,
+            width: 1,
+            height: 1,
+          },
+        },
+        undefined,
+        viaKeyboard,
+      );
+    }
+  }
+
   const listeners = new AbortController();
   const { signal } = listeners;
   wall.addEventListener("wheel", wheel, { signal, passive: false });
   wall.addEventListener("pointerdown", down, { signal });
   wall.addEventListener("pointermove", move, { signal });
   wall.addEventListener("pointerup", up, { signal });
-  wall.addEventListener("pointercancel", stop, { signal });
+  wall.addEventListener("pointercancel", cancel, { signal });
+  wall.addEventListener("pointerleave", leave, { signal });
   window.addEventListener("keydown", keyboard, { signal });
   window.addEventListener("focusin", pauseForDialog, { signal });
-  const resize = new ResizeObserver(() => {
-    wallWidth = wall.clientWidth;
-    wallHeight = wall.clientHeight;
+  const resizeObserver = new ResizeObserver(() => {
+    syncSize();
     schedule();
   });
-  resize.observe(wall);
+  resizeObserver.observe(wall);
+
+  syncSize();
   draw();
 
   return {
-    measure,
+    usingWebGL,
+    measureFromImage(index: number, image: HTMLImageElement) {
+      if (!image.naturalWidth || !image.naturalHeight) return;
+      measure(index, image.naturalWidth / image.naturalHeight);
+    },
     setZoom,
     stepZoom: (by: number) =>
       moveTo({ ...view, zoom: clamp(view.zoom + by, 0.7, 1.65) }),
     reset: () => moveTo(home, 700),
     stop,
+    syncSize,
+    getPosterPosition,
+    getVisiblePositions,
+    getAspect,
+    centerPoster,
+    openPosterByIndex,
     destroy() {
+      clearTimeout(saveTimer);
       stop();
+      setHover(null);
       cancelAnimationFrame(redraw);
       listeners.abort();
-      resize.disconnect();
+      resizeObserver.disconnect();
+      renderer?.destroy();
     },
   };
 }
 
 export const WallSurface = memo(function WallSurface({
+  ref,
   posters,
   active,
   onOpen,
   resetKey,
 }: Props) {
   const wall = useRef<HTMLElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
   const slider = useRef<HTMLInputElement>(null);
-  const tileNodes = useRef(new Map<string, HTMLButtonElement>());
-  const latestTransforms = useRef(new Map<string, string>());
   const controller = useRef<ReturnType<typeof mountSurface> | null>(null);
-  const [tiles, setTiles] = useState<WallTile[]>([]);
+  const activeRef = useRef(active);
+  const openRef = useRef(onOpen);
+  const [fallbackTiles, setFallbackTiles] = useState<WallTile[] | null>(null);
+
+  activeRef.current = active;
+  openRef.current = onOpen;
 
   useLayoutEffect(() => {
     const surface = mountSurface(
       wall.current!,
+      canvas.current!,
       slider.current!,
-      posters.length,
-      tileNodes.current,
-      latestTransforms.current,
-      setTiles,
+      posters,
+      () => activeRef.current,
+      (poster, source, tileKey, viaKeyboard) =>
+        openRef.current(poster, source, tileKey, viaKeyboard),
+      setFallbackTiles,
     );
     controller.current = surface;
+    if (surface.usingWebGL) {
+      setFallbackTiles(null);
+    }
     return () => {
       surface.destroy();
       controller.current = null;
@@ -331,23 +897,40 @@ export const WallSurface = memo(function WallSurface({
   }, [posters]);
 
   useLayoutEffect(() => {
-    for (const tile of tiles) {
-      const node = tileNodes.current.get(tile.key);
-      const transform = latestTransforms.current.get(tile.key) ?? tile.transform;
-      if (node) node.style.transform = transform;
-    }
-  }, [tiles]);
-
-  useLayoutEffect(() => {
     if (!active) controller.current?.stop();
+    else controller.current?.syncSize();
   }, [active]);
 
   useLayoutEffect(() => {
     if (resetKey) controller.current?.reset();
   }, [resetKey]);
 
+  useImperativeHandle(
+    ref,
+    () => ({
+      getPosterPosition: (posterId, preferredKey) =>
+        controller.current?.getPosterPosition(posterId, preferredKey) ?? null,
+      getVisiblePositions: () =>
+        controller.current?.getVisiblePositions() ?? new Map(),
+      getAspect: (posterId) => controller.current?.getAspect(posterId) ?? null,
+      focusPoster: (posterId) => {
+        const button = wall.current?.querySelector<HTMLButtonElement>(
+          `button[data-wall-focus="${posterId}"]`,
+        );
+        button?.focus({ preventScroll: true });
+      },
+    }),
+    [],
+  );
+
+  const isFallback = fallbackTiles !== null;
+
   return (
-    <div className={styles.surface} inert={!active}>
+    <div
+      className={styles.surface}
+      data-webgl={isFallback ? "false" : "true"}
+      inert={!active}
+    >
       <section
         data-view="wall"
         tabIndex={-1}
@@ -355,64 +938,94 @@ export const WallSurface = memo(function WallSurface({
         className={styles.wall}
         aria-label="Poster wall"
       >
-        {tiles.map(({ key, index, width, height, priority }) => {
-          const poster = posters[index];
-          if (!poster) return null;
-          return (
-            <button
-              type="button"
-              key={key + ":" + poster.id}
-              ref={(node) => {
-                if (node) {
-                  tileNodes.current.set(key, node);
-                  const current = latestTransforms.current.get(key);
-                  if (current) node.style.transform = current;
-                } else {
-                  tileNodes.current.delete(key);
-                }
-              }}
-              style={{ width, height }}
-              className={styles.tile}
-              aria-label={poster.title}
-              onPointerDown={() => {
-                if (active) prefetchPreview(poster.preview);
-              }}
-              onClick={(event) => {
-                const image = event.currentTarget.querySelector("img");
-                if (image && active) onOpen(poster, image);
-              }}
-            >
-              {/* Thumbnails are already sized by the storage service. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={poster.thumbnail ?? poster.preview ?? placeholder}
-                srcSet={posterThumbSrcSet(poster.thumbnail)}
-                sizes={WALL_THUMB_SIZES}
-                fetchPriority={priority ? "high" : undefined}
-                alt={poster.title}
-                data-wall-poster={poster.id}
-                draggable={false}
-                decoding="async"
-                onLoad={(event) =>
-                  controller.current?.measure(index, event.currentTarget)
-                }
-                onError={(event) => {
-                  const img = event.currentTarget;
-                  const source = img.getAttribute("src");
-                  if (source === placeholder) return;
-                  img.removeAttribute("srcset");
-                  img.removeAttribute("sizes");
-                  if (poster.preview && source !== poster.preview) {
-                    img.src = poster.preview;
-                  } else {
-                    img.src = placeholder;
-                  }
-                }}
-              />
-              <span aria-hidden="true">{poster.title}</span>
-            </button>
-          );
-        })}
+        <canvas
+          ref={canvas}
+          className={styles.canvas}
+          aria-hidden="true"
+          hidden={isFallback}
+        />
+        {!isFallback ? (
+          <div className={styles.srList}>
+            {posters.map((poster, index) => (
+              <button
+                key={poster.id}
+                type="button"
+                className={styles.srButton}
+                data-wall-focus={poster.id}
+                onFocus={() => controller.current?.centerPoster(index)}
+                onClick={() => controller.current?.openPosterByIndex(index, true)}
+              >
+                {poster.title}
+              </button>
+            ))}
+          </div>
+        ) : (
+          fallbackTiles.map(
+            ({ key, index, width, height, transform, priority }) => {
+              const poster = posters[index];
+              if (!poster) return null;
+              return (
+                <button
+                  type="button"
+                  key={key + ":" + poster.id}
+                  style={{ width, height, transform }}
+                  className={styles.tile}
+                  data-wall-focus={poster.id}
+                  aria-label={poster.title}
+                  onPointerDown={() => {
+                    if (active) prefetchPreview(poster.preview);
+                  }}
+                  onClick={(event) => {
+                    const image = event.currentTarget.querySelector("img");
+                    if (image && active) {
+                      onOpen(
+                        poster,
+                        {
+                          src: image.currentSrc || image.src,
+                          rect: image.getBoundingClientRect(),
+                        },
+                        key,
+                        event.detail === 0,
+                      );
+                    }
+                  }}
+                >
+                  {/* Thumbnails are already sized by the storage service. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={poster.thumbnail ?? poster.preview ?? placeholder}
+                    srcSet={posterThumbSrcSet(poster.thumbnail)}
+                    sizes={WALL_THUMB_SIZES}
+                    fetchPriority={priority ? "high" : undefined}
+                    alt={poster.title}
+                    data-wall-poster={poster.id}
+                    draggable={false}
+                    decoding="async"
+                    onLoad={(event) =>
+                      controller.current?.measureFromImage(
+                        index,
+                        event.currentTarget,
+                      )
+                    }
+                    onError={(event) => {
+                      const img = event.currentTarget;
+                      const source = img.getAttribute("src");
+                      if (source === placeholder) return;
+                      img.removeAttribute("srcset");
+                      img.removeAttribute("sizes");
+                      if (poster.preview && source !== poster.preview) {
+                        img.src = poster.preview;
+                      } else {
+                        img.src = placeholder;
+                      }
+                    }}
+                  />
+                  <span aria-hidden="true">{poster.title}</span>
+                </button>
+              );
+            },
+          )
+        )}
       </section>
       <div role="group" aria-label="Wall controls" className={styles.dock}>
         <button

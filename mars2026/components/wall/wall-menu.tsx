@@ -63,6 +63,7 @@ export function WallMenu({
   );
   const router = useRouter();
   const [folded, setFolded] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const rail = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -80,6 +81,7 @@ export function WallMenu({
   function dismiss(clearPanel = false) {
     if (!clearPanel) closingViaNav.current = true;
     dialog.current?.close();
+    setDrawerOpen(false);
     if (clearPanel && panel) onPanel(null);
   }
   function switchView() {
@@ -95,10 +97,12 @@ export function WallMenu({
     if (!active) {
       closingViaNav.current = true;
       dialog.current?.close();
+      setDrawerOpen(false);
       return;
     }
     if (mobile && panel && dialog.current && !dialog.current.open) {
       dialog.current.showModal();
+      setDrawerOpen(true);
     }
   }, [active, mobile, panel]);
 
@@ -128,6 +132,7 @@ export function WallMenu({
     return () => window.removeEventListener("keydown", escape);
   }, [active, mobile, folded, panel, onPanel]);
 
+  const showFish = !mobile || drawerOpen;
   const sidebar = (
     <aside
       className={styles.rail}
@@ -135,7 +140,7 @@ export function WallMenu({
       data-expanded={!!panel}
       aria-label="Sidebar"
     >
-      <WallSidebarFish active={active && !folded} />
+      {showFish && <WallSidebarFish active={active && !folded} />}
       <div className={styles.brand}>
         <button
           aria-label="marscorp, recenter wall"
@@ -261,8 +266,10 @@ export function WallMenu({
         aria-label={mobile ? "Open menu" : "Open sidebar"}
         aria-haspopup={mobile ? "dialog" : undefined}
         onClick={() => {
-          if (mobile) dialog.current?.showModal();
-          else {
+          if (mobile) {
+            dialog.current?.showModal();
+            setDrawerOpen(true);
+          } else {
             setFolded(false);
             requestAnimationFrame(() => fold.current?.focus());
           }
@@ -276,6 +283,7 @@ export function WallMenu({
           className={styles.drawer}
           aria-label="Main menu"
           onClose={() => {
+            setDrawerOpen(false);
             if (closingViaNav.current) {
               closingViaNav.current = false;
               return;

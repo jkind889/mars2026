@@ -21,7 +21,7 @@ import { PosterViewer } from "./poster-viewer";
 import { WallArchive } from "./wall-archive";
 import { WallCart } from "./wall-cart";
 import { WallMenu } from "./wall-menu";
-import { WallSurface } from "./wall-surface";
+import { WallSurface, type WallSurfaceHandle } from "./wall-surface";
 import {
   fly,
   position,
@@ -44,9 +44,13 @@ export function PosterWall({ catalog }: { catalog: CompactWallCatalog }) {
   const { itemCount, isHydrated } = useCart();
   const [resetKey, setResetKey] = useState(0);
   const root = useRef<HTMLElement>(null);
+  const surface = useRef<WallSurfaceHandle>(null);
   const bag = useRef<HTMLButtonElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const origin = useRef<HTMLImageElement | null>(null);
+  const originWallKey = useRef<string | null>(null);
+  const originWallPosterId = useRef<number | null>(null);
+  const originWallKeyboard = useRef(false);
   const sources = useRef(new Map<number, ImagePosition>());
   const [editPoster, setEditPoster] = useState<WallPoster | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
@@ -105,8 +109,15 @@ export function PosterWall({ catalog }: { catalog: CompactWallCatalog }) {
   }, [archive]);
 
   const capture = useCallback(() => {
-    if (!root.current) return;
     sources.current.clear();
+    if (mode === "wall") {
+      const visible = surface.current?.getVisiblePositions();
+      if (visible) {
+        for (const [id, pos] of visible) sources.current.set(id, pos);
+      }
+      return;
+    }
+    if (!root.current) return;
     for (const [id, img] of visibleImages(root.current, mode)) {
       sources.current.set(id, position(img));
     }
@@ -125,6 +136,28 @@ export function PosterWall({ catalog }: { catalog: CompactWallCatalog }) {
         source?.closest("button") ?? (document.activeElement as HTMLElement);
       setSelection(results);
       origin.current = source;
+      originWallKey.current = null;
+      originWallPosterId.current = null;
+      originWallKeyboard.current = false;
+      window.history.pushState({ fromWall: true }, "", posterPath(p, archive));
+    },
+    [archive],
+  );
+
+  const openFromWall = useCallback(
+    (
+      p: WallPoster,
+      source: ImagePosition,
+      tileKey?: string,
+      viaKeyboard = false,
+    ) => {
+      sources.current.set(p.id, source);
+      opener.current = null;
+      setSelection(null);
+      origin.current = null;
+      originWallKey.current = tileKey ?? null;
+      originWallPosterId.current = p.id;
+      originWallKeyboard.current = viaKeyboard;
       window.history.pushState({ fromWall: true }, "", posterPath(p, archive));
     },
     [archive],
@@ -190,21 +223,34 @@ export function PosterWall({ catalog }: { catalog: CompactWallCatalog }) {
     const gallery = root.current;
     if (!gallery) return;
     if (sources.current.size) {
-      const targets = visibleImages(gallery, mode);
-      const original = origin.current;
-      if (
-        browsing &&
-        original?.isConnected &&
-        original.getBoundingClientRect().width
-      ) {
-        targets.set(
-          Number(original.dataset.wallPoster ?? original.dataset.archivePoster),
-          original,
-        );
-      }
-      for (const [id, from] of sources.current) {
-        const to = targets.get(id);
-        if (to) fly(from, to);
+      if (mode === "wall") {
+        for (const [id, from] of sources.current) {
+          const preferred =
+            id === originWallPosterId.current
+              ? (originWallKey.current ?? undefined)
+              : undefined;
+          const to = surface.current?.getPosterPosition(id, preferred);
+          if (to) fly(from, to.rect);
+        }
+      } else {
+        const targets = visibleImages(gallery, mode);
+        const original = origin.current;
+        if (
+          browsing &&
+          original?.isConnected &&
+          original.getBoundingClientRect().width
+        ) {
+          targets.set(
+            Number(
+              original.dataset.wallPoster ?? original.dataset.archivePoster,
+            ),
+            original,
+          );
+        }
+        for (const [id, from] of sources.current) {
+          const to = targets.get(id);
+          if (to) fly(from, to);
+        }
       }
       sources.current.clear();
     }
@@ -214,12 +260,19 @@ export function PosterWall({ catalog }: { catalog: CompactWallCatalog }) {
         gallery
           .querySelector<HTMLElement>('[data-view="' + mode + '"]')
           ?.focus({ preventScroll: true });
+      } else if (
+        mode === "wall" &&
+        originWallKeyboard.current &&
+        originWallPosterId.current !== null
+      ) {
+        surface.current?.focusPoster(originWallPosterId.current);
       } else {
         opener.current?.focus({ preventScroll: true });
       }
       previousArchive.current = archive;
       opener.current = null;
       origin.current = null;
+      originWallKeyboard.current = false;
     } else {
       back.current?.focus({ preventScroll: true });
     }
@@ -251,9 +304,10 @@ export function PosterWall({ catalog }: { catalog: CompactWallCatalog }) {
         <div className={styles.canvas}>
           {showWall && (
             <WallSurface
+              ref={surface}
               posters={posters}
               active={mode === "wall"}
-              onOpen={open}
+              onOpen={openFromWall}
               resetKey={resetKey}
             />
           )}
@@ -297,6 +351,7 @@ export function PosterWall({ catalog }: { catalog: CompactWallCatalog }) {
           poster={editId && editPoster?.id === poster.id ? editPoster : poster}
           variantId={Number(query.get("variant"))}
           editId={editId}
+          getInitialAspect={() => surface.current?.getAspect(poster.id) ?? null}
           onSelect={(id) => {
             window.history.replaceState(
               editId

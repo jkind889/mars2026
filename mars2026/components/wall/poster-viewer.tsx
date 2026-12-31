@@ -28,6 +28,7 @@ type Props = {
   variantId: number;
   onSelect: (id: number) => void;
   editId: number | null;
+  getInitialAspect?: () => number | null;
   canBrowse: boolean;
   onBrowse: (direction: number) => void;
   onClose: () => void;
@@ -40,6 +41,7 @@ export function PosterViewer({
   variantId,
   onSelect,
   editId,
+  getInitialAspect,
   canBrowse,
   onBrowse,
   onClose,
@@ -66,16 +68,22 @@ export function PosterViewer({
   const atLimit = !editId && inCart >= MAX_QUANTITY;
 
   useLayoutEffect(() => {
+    if (!image.current) return;
+    const aspect = getInitialAspect?.();
+    if (aspect && aspect > 0) {
+      image.current.style.setProperty("--aspect", String(aspect));
+      return;
+    }
     const thumb = document.querySelector<HTMLImageElement>(
       'img[data-wall-poster="' + poster.id + '"]',
     );
-    if (thumb?.naturalHeight && image.current) {
+    if (thumb?.naturalHeight) {
       image.current.style.setProperty(
         "--aspect",
         String(thumb.naturalWidth / thumb.naturalHeight),
       );
     }
-  }, [poster.id]);
+  }, [poster.id, getInitialAspect]);
 
   useEffect(() => () => clearTimeout(timer.current), []);
 

@@ -64,10 +64,9 @@
 }
 .bag, .back, .previous, .next, .unzoom {
   color: white;
-  background: #141414cd;
+  background: #141414f2;
   border: 1px solid var(--line);
   box-shadow: 0 4px 20px #05041b21;
-  backdrop-filter: blur(22px);
   font-size: 14px;
   font-weight: 500;
 }
@@ -117,6 +116,9 @@
 .actions button:last-child { background: var(--paper); color: var(--ink) }
 .notice { position: absolute; bottom: 4px; left: 0; width: 100%; font-size: 13px; line-height: 20px; color: var(--soft); pointer-events: none }
 @keyframes enter { from { opacity: 0; transform: translateY(18px) } }
+@media (hover:hover) and (pointer:fine) {
+  .bag, .back, .previous, .next, .unzoom { background: #141414cd; backdrop-filter: blur(22px) }
+}
 @media (hover:hover) {
   .bag:hover, .back:hover, .previous:hover, .next:hover, .actions button:first-child:hover { background: #303030e8 }
   .actions button:last-child:hover { background: #dddddd }
