@@ -142,6 +142,19 @@
   touch-action: manipulation;
 }
 
+.dock .layout {
+  width: auto;
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #ffffffa6;
+}
+
+.dock .layout[aria-pressed="true"] {
+  color: white;
+  background: #303030;
+}
+
 .dock span {
   height: 18px;
   width: 1px;
@@ -182,6 +195,13 @@
 .surface :focus-visible {
   outline: 3px solid #9bcaff;
   outline-offset: 2px;
+}
+
+/* Pinch and the zoom buttons still work where the slider does not fit. */
+@media (max-width: 360px) {
+  .dock input {
+    display: none;
+  }
 }
 
 @media (hover: hover) and (pointer: fine) {
