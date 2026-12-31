@@ -20,7 +20,7 @@ type DrawBatch = {
   count: number;
 };
 
-const FLOATS_PER_VERTEX = 8; // x, y, w, u, v, brightness, mix, texSlot
+const FLOATS_PER_VERTEX = 10; // x, y, w, u, v, brightness, mix, texSlot, light, alpha
 const VERTICES_PER_QUAD = 6;
 const FLOATS_PER_QUAD = FLOATS_PER_VERTEX * VERTICES_PER_QUAD;
 const MAX_TEX_UNITS = 8;
@@ -32,6 +32,56 @@ const FADE_MS = 180;
 // Match --ink (#0b0b0b) and .tile (#171717) on the dark studio wall.
 const BG_LEVEL = 11 / 255;
 
+// Posters fade into the same function that paints the backdrop, so distant
+// ones dissolve into the water instead of showing up as flat rectangles.
+const WATER_GLSL = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+
+uniform vec2 u_pixels;
+uniform float u_water;
+uniform vec3 u_shafts;
+
+vec3 backdrop() {
+  vec3 ink = vec3(11.0 / 255.0);
+  if (u_water <= 0.0) return ink;
+  vec2 p = gl_FragCoord.xy / u_pixels;
+  vec3 water = mix(vec3(0.014, 0.058, 0.088), vec3(0.040, 0.215, 0.245), pow(p.y, 1.5));
+  // Light slanting down from the surface, shifting as the camera moves.
+  float x = (p.x - 0.5) * u_pixels.x / u_pixels.y + (p.y - 1.0) * 0.45;
+  float rays = sin(x * 5.0 + u_shafts.x) + sin(x * 8.7 + u_shafts.y) * 0.7
+    + sin(x * 14.3 + u_shafts.z) * 0.4;
+  rays = smoothstep(-0.2, 1.9, rays) * p.y * p.y;
+  water += vec3(0.035, 0.130, 0.135) * rays;
+  // Dither, since dark gradients show visible bands at 8 bits per channel.
+  vec2 cell = mod(gl_FragCoord.xy, 64.0);
+  float noise = fract(52.9829189 * fract(dot(cell, vec2(0.06711056, 0.00583715))));
+  water += (noise - 0.5) / 255.0;
+  return mix(ink, water, u_water);
+}
+`;
+
+const WATER_VERT = `
+attribute vec2 a_pos;
+void main() {
+  gl_Position = vec4(a_pos, 0.0, 1.0);
+}
+`;
+
+const WATER_FRAG = `${WATER_GLSL}
+void main() {
+  gl_FragColor = vec4(backdrop(), 1.0);
+}
+`;
+
+// Values of the mix attribute that select a scenery sprite over a poster.
+const MIX_FISH = 2;
+const MIX_SPECK = 3;
+const FISH_SLOT = -1;
+
 const TILE_VERT = `
 attribute vec2 a_pos;
 attribute float a_w;
@@ -39,6 +89,7 @@ attribute vec2 a_uv;
 attribute float a_brightness;
 attribute float a_mix;
 attribute float a_texSlot;
+attribute vec2 a_fade;
 
 uniform vec2 u_resolution;
 
@@ -46,6 +97,7 @@ varying vec2 v_uv;
 varying float v_brightness;
 varying float v_mix;
 varying float v_texSlot;
+varying vec2 v_fade;
 
 void main() {
   vec2 ndc = vec2(
@@ -57,18 +109,18 @@ void main() {
   v_brightness = a_brightness;
   v_mix = a_mix;
   v_texSlot = a_texSlot;
+  v_fade = a_fade;
 }
 `;
 
-const TILE_FRAG = `
-precision mediump float;
-
+const TILE_FRAG = `${WATER_GLSL}
 uniform sampler2D u_tex[8];
 
 varying vec2 v_uv;
 varying float v_brightness;
 varying float v_mix;
 varying float v_texSlot;
+varying vec2 v_fade;
 
 const vec3 PLACEHOLDER = vec3(23.0 / 255.0);
 
@@ -84,12 +136,26 @@ vec4 sampleSlot(int idx, vec2 uv) {
 }
 
 void main() {
+  if (v_mix > 2.5) {
+    float d = length(v_uv - 0.5) * 2.0;
+    float a = (1.0 - smoothstep(0.25, 1.0, d)) * v_fade.y;
+    gl_FragColor = vec4(vec3(0.62, 0.86, 0.86) * a, a);
+    return;
+  }
+  if (v_mix > 1.5) {
+    vec4 fish = sampleSlot(int(v_texSlot + 0.5), v_uv);
+    float a = fish.a * v_fade.y;
+    gl_FragColor = vec4(mix(backdrop(), fish.rgb, v_fade.x) * a, a);
+    return;
+  }
   vec3 color = PLACEHOLDER;
   if (v_mix > 0.001) {
     vec4 texel = sampleSlot(int(v_texSlot + 0.5), v_uv);
     color = mix(PLACEHOLDER, texel.rgb, texel.a * v_mix);
   }
-  gl_FragColor = vec4(color * v_brightness, 1.0);
+  color = mix(backdrop(), color * v_brightness, v_fade.x);
+  // Premultiplied alpha, blended only when a frame has translucent posters.
+  gl_FragColor = vec4(color * v_fade.y, v_fade.y);
 }
 `;
 
@@ -145,6 +211,12 @@ function selectThumbUrl(poster: WallPoster) {
   return supabaseRenderUrl(poster.thumbnail, size, 72);
 }
 
+export type WaterScene = {
+  amount: number; // 0 is the plain wall background, 1 is full water
+  x: number;
+  z: number;
+};
+
 export type WallRenderer = {
   resize: (width: number, height: number) => void;
   render: (
@@ -154,7 +226,9 @@ export type WallRenderer = {
     hoveredKey: string | null,
     hoverAmount: number,
     reduceMotion: boolean,
+    water: WaterScene,
   ) => boolean;
+  setFish: (sprite: HTMLCanvasElement) => void;
   prefetch: (indices: readonly number[]) => boolean;
   getSource: (index: number) => string;
   destroy: () => void;
@@ -185,6 +259,10 @@ export function createWallWebGL(
 
   let tileProgram: WebGLProgram | null = null;
   let tileBuffer: WebGLBuffer | null = null;
+  let waterProgram: WebGLProgram | null = null;
+  let waterBuffer: WebGLBuffer | null = null;
+  let fishTexture: WebGLTexture | null = null;
+  let fishSprite: HTMLCanvasElement | null = null;
   let vao: WebGLVertexArrayObject | null = null;
   let fallbackTexture: WebGLTexture | null = null;
   let anisoExt: EXT_texture_filter_anisotropic | null = null;
@@ -197,6 +275,7 @@ export function createWallWebGL(
   let aBrightness = -1;
   let aMix = -1;
   let aTexSlot = -1;
+  let aFade = -1;
   let uResolution: WebGLUniformLocation | null = null;
   let uTex: WebGLUniformLocation | null = null;
 
@@ -237,12 +316,16 @@ export function createWallWebGL(
     gl.vertexAttribPointer(aMix, 1, gl.FLOAT, false, stride, 24);
     gl.enableVertexAttribArray(aTexSlot);
     gl.vertexAttribPointer(aTexSlot, 1, gl.FLOAT, false, stride, 28);
+    gl.enableVertexAttribArray(aFade);
+    gl.vertexAttribPointer(aFade, 2, gl.FLOAT, false, stride, 32);
   }
 
   function initGL(): boolean {
     if (!gl) return false;
     tileProgram = linkProgram(gl, TILE_VERT, TILE_FRAG);
-    if (!tileProgram) return false;
+    waterProgram = linkProgram(gl, WATER_VERT, WATER_FRAG);
+    if (!tileProgram || !waterProgram) return false;
+    fishTexture = null;
 
     aPos = gl.getAttribLocation(tileProgram, "a_pos");
     aW = gl.getAttribLocation(tileProgram, "a_w");
@@ -250,6 +333,7 @@ export function createWallWebGL(
     aBrightness = gl.getAttribLocation(tileProgram, "a_brightness");
     aMix = gl.getAttribLocation(tileProgram, "a_mix");
     aTexSlot = gl.getAttribLocation(tileProgram, "a_texSlot");
+    aFade = gl.getAttribLocation(tileProgram, "a_fade");
     uResolution = gl.getUniformLocation(tileProgram, "u_resolution");
     uTex = gl.getUniformLocation(tileProgram, "u_tex");
 
@@ -259,6 +343,15 @@ export function createWallWebGL(
     tileBuffer = gl.createBuffer();
     fallbackTexture = gl.createTexture();
     if (!tileBuffer || !fallbackTexture) return false;
+
+    // One oversized triangle covers the screen for the backdrop.
+    waterBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, waterBuffer);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      new Float32Array([-1, -1, 3, -1, -1, 3]),
+      gl.STATIC_DRAW,
+    );
 
     gl.bindBuffer(gl.ARRAY_BUFFER, tileBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, vertices.byteLength, gl.DYNAMIC_DRAW);
@@ -311,6 +404,7 @@ export function createWallWebGL(
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
     gl.disable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     return true;
   }
 
@@ -334,7 +428,13 @@ export function createWallWebGL(
         }
       }
     }
-    if (resident >= MAX_RESIDENT_TEXTURES && oldestIndex !== -1) {
+    // Drift can show more prints than the budget. Evicting one that is on
+    // screen would only download it again on the next frame.
+    if (
+      resident >= MAX_RESIDENT_TEXTURES &&
+      oldestIndex !== -1 &&
+      oldestFrame < frameCounter
+    ) {
       const victim = slots[oldestIndex];
       if (victim.texture) {
         gl.deleteTexture(victim.texture);
@@ -515,6 +615,7 @@ export function createWallWebGL(
     contextLost = true;
     uploadQueue.length = 0;
     vao = null;
+    fishTexture = null;
     for (const slot of slots) {
       slot.texture = null;
       slot.pendingImage = null;
@@ -573,7 +674,7 @@ export function createWallWebGL(
       y1R = my + (y1R - my) * scale;
     }
 
-    const { wL, wR } = q;
+    const { wL, wR, light = 1, alpha = 1 } = q;
     let p = offset;
     // Triangle 1: TL, TR, BL
     vertices[p++] = x0;
@@ -584,6 +685,8 @@ export function createWallWebGL(
     vertices[p++] = brightness;
     vertices[p++] = mix;
     vertices[p++] = texSlot;
+    vertices[p++] = light;
+    vertices[p++] = alpha;
 
     vertices[p++] = x1;
     vertices[p++] = y0R;
@@ -593,6 +696,8 @@ export function createWallWebGL(
     vertices[p++] = brightness;
     vertices[p++] = mix;
     vertices[p++] = texSlot;
+    vertices[p++] = light;
+    vertices[p++] = alpha;
 
     vertices[p++] = x0;
     vertices[p++] = y1L;
@@ -602,6 +707,8 @@ export function createWallWebGL(
     vertices[p++] = brightness;
     vertices[p++] = mix;
     vertices[p++] = texSlot;
+    vertices[p++] = light;
+    vertices[p++] = alpha;
 
     // Triangle 2: BL, TR, BR
     vertices[p++] = x0;
@@ -612,6 +719,8 @@ export function createWallWebGL(
     vertices[p++] = brightness;
     vertices[p++] = mix;
     vertices[p++] = texSlot;
+    vertices[p++] = light;
+    vertices[p++] = alpha;
 
     vertices[p++] = x1;
     vertices[p++] = y0R;
@@ -621,6 +730,8 @@ export function createWallWebGL(
     vertices[p++] = brightness;
     vertices[p++] = mix;
     vertices[p++] = texSlot;
+    vertices[p++] = light;
+    vertices[p++] = alpha;
 
     vertices[p++] = x1;
     vertices[p++] = y1R;
@@ -630,6 +741,8 @@ export function createWallWebGL(
     vertices[p++] = brightness;
     vertices[p++] = mix;
     vertices[p++] = texSlot;
+    vertices[p++] = light;
+    vertices[p++] = alpha;
   }
 
   function ensureVertexCapacity(quadCount: number) {
@@ -638,6 +751,47 @@ export function createWallWebGL(
     vertices = new Float32Array(vertexCapacity * FLOATS_PER_QUAD);
     gl.bindBuffer(gl.ARRAY_BUFFER, tileBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, vertices.byteLength, gl.DYNAMIC_DRAW);
+  }
+
+  function uploadFish() {
+    if (!gl || !fishSprite) return;
+    gl.activeTexture(gl.TEXTURE0);
+    if (!fishTexture) {
+      fishTexture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, fishTexture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, fishTexture);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      fishSprite,
+    );
+    fishSprite = null;
+  }
+
+  function setWaterUniforms(program: WebGLProgram, water: WaterScene) {
+    if (!gl) return;
+    // Wrap the phases here so shader precision survives long trips.
+    const phase = (n: number) => n % (Math.PI * 2);
+    gl.uniform2f(
+      gl.getUniformLocation(program, "u_pixels"),
+      pixelWidth,
+      pixelHeight,
+    );
+    gl.uniform1f(gl.getUniformLocation(program, "u_water"), water.amount);
+    gl.uniform3f(
+      gl.getUniformLocation(program, "u_shafts"),
+      phase(water.x * 0.16 + water.z * 0.3),
+      phase(water.x * 0.3 - water.z * 0.42 + 2),
+      phase(water.x * 0.5 + water.z * 0.55 + 4),
+    );
   }
 
   const visibleSet = new Set<number>();
@@ -652,6 +806,7 @@ export function createWallWebGL(
     hoveredKey: string | null,
     hoverAmount: number,
     reduceMotion: boolean,
+    water: WaterScene,
   ): boolean {
     if (!gl || destroyed || contextLost || !tileProgram || !fallbackTexture) {
       return false;
@@ -663,6 +818,7 @@ export function createWallWebGL(
 
     for (let i = 0; i < quads.length; i++) {
       const q = quads[i];
+      if (q.sprite) continue;
       visibleSet.add(q.index);
       if (q.priority) prioritySet.add(q.index);
       const slot = slots[q.index];
@@ -673,6 +829,8 @@ export function createWallWebGL(
     if (uploadQueue.length > 0) {
       drainUploadQueue(visibleSet, prioritySet);
     }
+
+    uploadFish();
 
     // Start high-priority center tiles before outer tiles.
     for (let i = 0; i < quads.length; i++) {
@@ -686,6 +844,7 @@ export function createWallWebGL(
     const now = performance.now();
     let animatingFade = false;
     let hoveredQuad: WallQuad | null = null;
+    let translucent = false;
 
     ensureVertexCapacity(quads.length);
     batches.length = 0;
@@ -713,8 +872,35 @@ export function createWallWebGL(
       brightness: number,
       scale: number,
     ) => {
+      if (q.sprite) {
+        let unit = 0;
+        if (q.sprite === "fish") {
+          if (!fishTexture) return;
+          const bound = batchSlotByPoster.get(FISH_SLOT);
+          if (bound === undefined) {
+            if (batchTextures.length >= batchTexLimit) flushBatch();
+            unit = batchTextures.length;
+            batchTextures.push(fishTexture);
+            batchSlotByPoster.set(FISH_SLOT, unit);
+          } else {
+            unit = bound;
+          }
+        }
+        translucent = true;
+        writeQuad(
+          vertexOffset * FLOATS_PER_VERTEX,
+          q,
+          1,
+          q.sprite === "fish" ? MIX_FISH : MIX_SPECK,
+          unit,
+          1,
+        );
+        vertexOffset += VERTICES_PER_QUAD;
+        return;
+      }
       const slot = slots[q.index];
       if (!slot) return;
+      if ((q.alpha ?? 1) < 1) translucent = true;
       if (slot.state === "idle") ensureLoaded(q.index, false, false);
 
       if (!slot.texture) {
@@ -770,9 +956,24 @@ export function createWallWebGL(
 
     gl.clear(gl.COLOR_BUFFER_BIT);
 
+    if (water.amount > 0 && waterProgram) {
+      gl.disable(gl.BLEND);
+      gl.useProgram(waterProgram);
+      setWaterUniforms(waterProgram, water);
+      gl.bindBuffer(gl.ARRAY_BUFFER, waterBuffer);
+      const position = gl.getAttribLocation(waterProgram, "a_pos");
+      gl.enableVertexAttribArray(position);
+      gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.disableVertexAttribArray(position);
+    }
+
     if (vertexOffset > 0) {
+      if (translucent) gl.enable(gl.BLEND);
+      else gl.disable(gl.BLEND);
       gl.useProgram(tileProgram);
       gl.uniform2f(uResolution, width, height);
+      setWaterUniforms(tileProgram, water);
 
       if (isWebGL2 && vao) {
         (gl as WebGL2RenderingContext).bindVertexArray(vao);
@@ -809,6 +1010,7 @@ export function createWallWebGL(
         gl.disableVertexAttribArray(aBrightness);
         gl.disableVertexAttribArray(aMix);
         gl.disableVertexAttribArray(aTexSlot);
+        gl.disableVertexAttribArray(aFade);
       }
       gl.activeTexture(gl.TEXTURE0);
     }
@@ -843,7 +1045,10 @@ export function createWallWebGL(
         if (slot.texture) gl.deleteTexture(slot.texture);
       }
       if (fallbackTexture) gl.deleteTexture(fallbackTexture);
+      if (fishTexture) gl.deleteTexture(fishTexture);
       if (tileBuffer) gl.deleteBuffer(tileBuffer);
+      if (waterBuffer) gl.deleteBuffer(waterBuffer);
+      if (waterProgram) gl.deleteProgram(waterProgram);
       if (isWebGL2 && vao) {
         (gl as WebGL2RenderingContext).deleteVertexArray(vao);
       }
@@ -855,5 +1060,9 @@ export function createWallWebGL(
     }
   }
 
-  return { resize, render, prefetch, getSource, destroy };
+  function setFish(sprite: HTMLCanvasElement) {
+    fishSprite = sprite;
+  }
+
+  return { resize, render, setFish, prefetch, getSource, destroy };
 }

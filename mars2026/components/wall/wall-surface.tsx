@@ -30,6 +30,25 @@ import {
   type WallTile,
   type WallView,
 } from "@/lib/wall-geometry";
+import {
+  driftFocal,
+  driftHome,
+  driftQuads,
+  driftSequence,
+  driftSpecks,
+  fishQuad,
+  fishSlope,
+  flyDrift,
+  focusDriftView,
+  isProminent,
+  mergeScenery,
+  morphQuads,
+  spawnFish,
+  swimFish,
+  type DriftFish,
+  type DriftView,
+} from "@/lib/wall-drift";
+import type { FishSprite } from "@/lib/drift-fish";
 import type { ImagePosition } from "./transitions";
 import { createWallWebGL } from "./wall-webgl";
 import styles from "./wall-surface.module.css";
@@ -56,6 +75,8 @@ type Props = {
   ) => void;
   resetKey: number;
 };
+
+type Layout = "wall" | "drift";
 
 type Sample = { x: number; y: number; t: number };
 
@@ -90,6 +111,16 @@ const FLICK_STALE_MS = 45;
 const FRICTION = 0.0042; // exponential decay per ms (~240ms time constant)
 const MAX_VELOCITY = 0.03; // columns per ms
 const STOP_VELOCITY = 0.00004;
+const MORPH_MS = 950;
+const DRAG_DEPTH = 1.5; // the depth that tracks the pointer while panning drift
+const FLY_PER_PIXEL = 0.0026;
+const FLY_PER_PINCH = 1.6; // depth travelled per e-fold of finger spread
+const FLY_EASE_MS = 120;
+const MAX_FLY = 5;
+const FISH_FRAME_MS = 24; // lands on every second frame at 60 Hz, about 30 fps
+const FIRST_FISH_MS = 2500;
+const FISH_REST_MS = [25000, 45000]; // drift is idle between visits
+const FISH_LOST_MS = 6000;
 
 function prefetchPreview(preview: string | null) {
   if (typeof window === "undefined") return;
@@ -158,6 +189,21 @@ function mountSurface(
   let dirtyOffsets = false;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let view: WallView = { ...home };
+  let layout: Layout = "wall";
+  let camera: DriftView = { ...driftHome };
+  const sequence = driftSequence(posters.length);
+  let morphStart = -Infinity;
+  let fishSprite: FishSprite | null = null;
+  let fishRequested = false;
+  let fish: DriftFish | null = null;
+  let fishDrawnAt = 0;
+  let fishSeenAt = 0;
+  let fishDelay = FIRST_FISH_MS;
+  let fishTimer: ReturnType<typeof setTimeout> | undefined;
+  let destroyed = false;
+  let flyLeft = 0;
+  let flyX = 0;
+  let flyY = 0;
   let wallWidth = wall.clientWidth;
   let wallHeight = wall.clientHeight;
   let wallOffsetX = 0;
@@ -184,6 +230,43 @@ function mountSurface(
   let hoverStart = 0;
 
   let renderer: ReturnType<typeof createWallWebGL> = null;
+
+  // End any glide, coast or flight before another gesture takes over.
+  function halt() {
+    cancelAnimationFrame(animation);
+    animation = 0;
+    velocityX = 0;
+    velocityY = 0;
+    flyLeft = 0;
+  }
+
+  // Pixels per pan unit, shared by dragging, flicks and wheel panning.
+  function panStep() {
+    return layout === "drift"
+      ? driftFocal(wallWidth, wallHeight) / DRAG_DEPTH
+      : columnWidth(wallWidth, wallHeight, view.zoom);
+  }
+
+  function panBy(x: number, y: number) {
+    if (layout === "drift") {
+      camera.x -= x;
+      camera.y -= y;
+    } else {
+      view.x += x;
+      view.y += y;
+    }
+  }
+
+  function quadsFor(target: Layout) {
+    return target === "drift"
+      ? driftQuads(wallWidth, wallHeight, camera, aspects, sequence)
+      : visibleQuads(wallWidth, wallHeight, view, offsets);
+  }
+
+  // Ignore dim background copies when something needs a real on-screen print.
+  function readableQuads() {
+    return layout === "drift" ? lastQuads.filter(isProminent) : lastQuads;
+  }
 
   function schedule() {
     if (!redraw) redraw = requestAnimationFrame(draw);
@@ -239,7 +322,68 @@ function mountSurface(
     schedule();
   }
 
+  function canSwim() {
+    return (
+      layout === "drift" && !reduce.matches && !document.hidden && isActive()
+    );
+  }
+
+  // Wake the canvas for the next fish frame, or for the next visit.
+  function wakeForFish(delay: number) {
+    clearTimeout(fishTimer);
+    fishTimer = setTimeout(() => {
+      fishTimer = undefined;
+      if (!canSwim()) return;
+      if (!fish) {
+        fish = spawnFish(wallWidth, wallHeight, camera);
+        fishDrawnAt = fishSeenAt = performance.now();
+      }
+      schedule();
+    }, delay);
+  }
+
+  function updateFish(now: number): WallQuad | null {
+    if (!fishSprite) {
+      if (canSwim() && !fishRequested) {
+        fishRequested = true;
+        void import("@/lib/drift-fish")
+          .then(({ createFishSprite }) => {
+            if (destroyed) return;
+            fishSprite = createFishSprite();
+            schedule();
+          })
+          .catch(() => {
+            // The fish is decoration; the water works without it.
+          });
+      }
+      return null;
+    }
+    if (!fish) {
+      if (canSwim() && fishTimer === undefined) wakeForFish(fishDelay);
+      return null;
+    }
+    // Clamp long gaps so a paused fish resumes where it stopped.
+    fish = swimFish(fish, Math.min(100, now - fishDrawnAt) / 1000);
+    fishDrawnAt = now;
+    const quad = fishQuad(fish, wallWidth, wallHeight, camera);
+    if (quad) {
+      fishSeenAt = now;
+      fishSprite.draw(fish.phase, fish.direction, fishSlope(fish));
+      renderer?.setFish(fishSprite.canvas);
+    } else if (now - fishSeenAt > (fish.age > 3 ? 0 : FISH_LOST_MS)) {
+      fish = null;
+      const [min, max] = FISH_REST_MS;
+      fishDelay = min + Math.random() * (max - min);
+      if (canSwim()) wakeForFish(fishDelay);
+      return null;
+    }
+    if (canSwim() && fishTimer === undefined) wakeForFish(FISH_FRAME_MS);
+    return quad;
+  }
+
   function triggerLookahead() {
+    // Drift loads prints while they are still dark in the distance.
+    if (layout === "drift") return;
     if (!usingWebGL || !renderer || !wallWidth || !wallHeight) return;
     const movedEnough =
       Math.hypot(view.x - lastPrefetchX, view.y - lastPrefetchY) > 0.18 ||
@@ -297,39 +441,54 @@ function mountSurface(
       }
     }
 
-    lastQuads = visibleQuads(wallWidth, wallHeight, view, offsets);
+    lastQuads = quadsFor(layout);
+    const morph = reduce.matches
+      ? 1
+      : clamp((now - morphStart) / MORPH_MS, 0, 1);
+    const morphEase =
+      morph < 0.5 ? 4 * morph ** 3 : 1 - (2 - 2 * morph) ** 3 / 2;
+    let scene =
+      morph < 1
+        ? morphQuads(
+            quadsFor(layout === "drift" ? "wall" : "drift"),
+            lastQuads,
+            morphEase,
+          )
+        : lastQuads;
+    const water = layout === "drift" ? morphEase : 1 - morphEase;
+    if (water > 0) {
+      const scenery = driftSpecks(wallWidth, wallHeight, camera);
+      const swimmer = updateFish(now);
+      if (swimmer) scenery.push(swimmer);
+      scene = mergeScenery(scene, scenery, water);
+    } else {
+      fish = null;
+    }
     const needsMore = renderer!.render(
-      lastQuads,
+      scene,
       wallWidth,
       wallHeight,
       hoverKeyForDraw,
       hoverAmount,
       reduce.matches,
+      { amount: water, x: camera.x, z: camera.z },
     );
 
     triggerLookahead();
 
-    if (animatingHover || needsMore) {
+    if (animatingHover || needsMore || morph < 1) {
       schedule();
     }
   }
 
-  function moveTo(end: WallView, duration = 420) {
-    cancelAnimationFrame(animation);
-    velocityX = 0;
-    velocityY = 0;
+  function tween(step: (ease: number) => void, duration: number) {
+    halt();
     const start = performance.now();
-    const from = { ...view };
     function tick(now: number) {
       const progress = reduce.matches
         ? 1
         : clamp((now - start) / duration, 0, 1);
-      const ease = 1 - (1 - progress) ** 3;
-      view = {
-        x: from.x + (end.x - from.x) * ease,
-        y: from.y + (end.y - from.y) * ease,
-        zoom: from.zoom + (end.zoom - from.zoom) * ease,
-      };
+      step(1 - (1 - progress) ** 3);
       cancelAnimationFrame(redraw);
       draw();
       if (progress < 1) animation = requestAnimationFrame(tick);
@@ -337,8 +496,77 @@ function mountSurface(
     animation = requestAnimationFrame(tick);
   }
 
+  function moveTo(end: WallView, duration = 420) {
+    const from = { ...view };
+    tween((ease) => {
+      view = {
+        x: from.x + (end.x - from.x) * ease,
+        y: from.y + (end.y - from.y) * ease,
+        zoom: from.zoom + (end.zoom - from.zoom) * ease,
+      };
+    }, duration);
+  }
+
+  function moveCamera(end: DriftView, duration = 420) {
+    const from = { ...camera };
+    tween((ease) => {
+      camera = {
+        x: from.x + (end.x - from.x) * ease,
+        y: from.y + (end.y - from.y) * ease,
+        z: from.z + (end.z - from.z) * ease,
+      };
+    }, duration);
+  }
+
+  // Ease wheel notches into one continuous flight toward the pointer.
+  function flyBy(distance: number, clientX: number, clientY: number) {
+    flyX = clientX - wallOffsetX - wallWidth / 2;
+    flyY = clientY - wallOffsetY - wallHeight / 2;
+    const advance = (amount: number) => {
+      const focal = driftFocal(wallWidth, wallHeight);
+      camera = flyDrift(camera, amount, flyX, flyY, focal);
+    };
+    if (reduce.matches) {
+      halt();
+      advance(distance);
+      schedule();
+      return;
+    }
+    const flying = flyLeft !== 0;
+    if (!flying) halt();
+    flyLeft = clamp(flyLeft + distance, -MAX_FLY, MAX_FLY);
+    if (flying) return;
+    let lastTime = performance.now();
+    function tick(now: number) {
+      const dt = clamp(now - lastTime, 1, 32);
+      lastTime = now;
+      const amount =
+        Math.abs(flyLeft) < 0.002
+          ? flyLeft
+          : flyLeft * (1 - Math.exp(-dt / FLY_EASE_MS));
+      flyLeft -= amount;
+      advance(amount);
+      cancelAnimationFrame(redraw);
+      draw();
+      animation = flyLeft !== 0 ? requestAnimationFrame(tick) : 0;
+    }
+    animation = requestAnimationFrame(tick);
+  }
+
+  function setLayout(next: Layout, animate = true) {
+    if (!usingWebGL || next === layout) return;
+    stop();
+    setHover(null);
+    const now = performance.now();
+    // Reversing midway resumes from the mirrored point of the same transition.
+    const elapsed = Math.min(MORPH_MS, now - morphStart);
+    layout = next;
+    morphStart = animate ? now - (MORPH_MS - elapsed) : -Infinity;
+    schedule();
+  }
+
   function coast(vx0: number, vy0: number) {
-    cancelAnimationFrame(animation);
+    halt();
     velocityX = clamp(vx0, -MAX_VELOCITY, MAX_VELOCITY);
     velocityY = clamp(vy0, -MAX_VELOCITY, MAX_VELOCITY);
     let lastTime = performance.now();
@@ -347,8 +575,7 @@ function mountSurface(
       lastTime = now;
       const decay = Math.exp(-FRICTION * dt);
       const factor = (1 - decay) / FRICTION;
-      view.x += velocityX * factor;
-      view.y += velocityY * factor;
+      panBy(velocityX * factor, velocityY * factor);
       velocityX *= decay;
       velocityY *= decay;
       cancelAnimationFrame(redraw);
@@ -365,9 +592,7 @@ function mountSurface(
   }
 
   function zoomAt(nextZoom: number, anchorX?: number, anchorY?: number) {
-    cancelAnimationFrame(animation);
-    velocityX = 0;
-    velocityY = 0;
+    halt();
     const clamped = clamp(nextZoom, 0.7, 1.65);
     if (
       anchorX !== undefined &&
@@ -394,7 +619,28 @@ function mountSurface(
   function wheel(event: WheelEvent) {
     event.preventDefault();
     setHover(null);
-    if (event.ctrlKey || event.metaKey) {
+    const unit =
+      event.deltaMode === 1
+        ? 16
+        : event.deltaMode === 2
+          ? wallHeight
+          : 1;
+    const pinching = event.ctrlKey || event.metaKey;
+    if (layout === "drift") {
+      flyBy(
+        pinching
+          ? -event.deltaY * unit * 0.012 * FLY_PER_PINCH
+          : -event.deltaY * unit * FLY_PER_PIXEL,
+        event.clientX,
+        event.clientY,
+      );
+      if (event.deltaX && !pinching) {
+        panBy((-event.deltaX * unit) / panStep(), 0);
+        schedule();
+      }
+      return;
+    }
+    if (pinching) {
       zoomAt(
         view.zoom * Math.exp(-event.deltaY * 0.012),
         event.clientX,
@@ -402,18 +648,9 @@ function mountSurface(
       );
       return;
     }
-    cancelAnimationFrame(animation);
-    velocityX = 0;
-    velocityY = 0;
-    const step = columnWidth(wallWidth, wallHeight, view.zoom);
-    const unit =
-      event.deltaMode === 1
-        ? 16
-        : event.deltaMode === 2
-          ? wallHeight
-          : 1;
-    view.x -= (event.deltaX * unit) / step;
-    view.y -= (event.deltaY * unit) / step;
+    halt();
+    const step = panStep();
+    panBy((-event.deltaX * unit) / step, (-event.deltaY * unit) / step);
     schedule();
   }
 
@@ -449,9 +686,7 @@ function mountSurface(
   function down(event: PointerEvent) {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     if (usingWebGL && event.target !== canvas && event.target !== wall) return;
-    cancelAnimationFrame(animation);
-    velocityX = 0;
-    velocityY = 0;
+    halt();
 
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
 
@@ -509,6 +744,23 @@ function mountSurface(
       const dist = Math.max(10, Math.hypot(b.x - a.x, b.y - a.y));
       const midX = (a.x + b.x) / 2;
       const midY = (a.y + b.y) / 2;
+      if (layout === "drift") {
+        const focal = driftFocal(wallWidth, wallHeight);
+        const step = panStep();
+        camera = flyDrift(
+          camera,
+          Math.log(dist / pinch.distance) * FLY_PER_PINCH,
+          midX - wallOffsetX - wallWidth / 2,
+          midY - wallOffsetY - wallHeight / 2,
+          focal,
+        );
+        panBy((midX - pinch.midX) / step, (midY - pinch.midY) / step);
+        pinch.distance = dist;
+        pinch.midX = midX;
+        pinch.midY = midY;
+        schedule();
+        return;
+      }
       const oldStep = columnWidth(wallWidth, wallHeight, view.zoom);
       const nextZoom = clamp(pinch.zoom * (dist / pinch.distance), 0.7, 1.65);
       const newStep = columnWidth(wallWidth, wallHeight, nextZoom);
@@ -547,7 +799,7 @@ function mountSurface(
         setHover(null);
       }
 
-      const step = columnWidth(wallWidth, wallHeight, view.zoom);
+      const step = panStep();
       drag.x = event.clientX;
       drag.y = event.clientY;
       drag.samples.push({
@@ -560,8 +812,7 @@ function mountSurface(
         drag.samples.shift();
       }
 
-      view.x += dx / step;
-      view.y += dy / step;
+      panBy(dx / step, dy / step);
       velocityX = dx / step / 16;
       velocityY = dy / step / 16;
       schedule();
@@ -589,9 +840,7 @@ function mountSurface(
     pointers.clear();
     drag = null;
     pinch = null;
-    velocityX = 0;
-    velocityY = 0;
-    cancelAnimationFrame(animation);
+    halt();
     wall.classList.remove(styles.panning);
   }
 
@@ -664,7 +913,7 @@ function mountSurface(
         const earliest = samples[0];
         const dt = latest.t - earliest.t;
         if (dt >= 8) {
-          const step = columnWidth(wallWidth, wallHeight, view.zoom);
+          const step = panStep();
           const vx = (latest.x - earliest.x) / step / dt;
           const vy = (latest.y - earliest.y) / step / dt;
           if (Math.hypot(vx, vy) > 0.00025) {
@@ -707,6 +956,10 @@ function mountSurface(
       Number(event.key === "ArrowDown") - Number(event.key === "ArrowUp");
     if (!dx && !dy) return;
     event.preventDefault();
+    if (layout === "drift") {
+      moveCamera({ ...camera, x: camera.x + dx, y: camera.y + dy * 1.35 });
+      return;
+    }
     moveTo({ x: view.x - dx, y: view.y - dy * 1.35, zoom: view.zoom });
   }
 
@@ -720,7 +973,7 @@ function mountSurface(
     const quad =
       (preferredKey
         ? lastQuads.find((q) => q.key === preferredKey && q.index === index)
-        : null) ?? nearestQuad(lastQuads, index, wallWidth, wallHeight);
+        : null) ?? nearestQuad(readableQuads(), index, wallWidth, wallHeight);
     if (!quad) return null;
     const rect = wall.getBoundingClientRect();
     wallOffsetX = rect.left;
@@ -739,7 +992,7 @@ function mountSurface(
     const cx = wallWidth / 2;
     const cy = wallHeight / 2;
 
-    for (const q of lastQuads) {
+    for (const q of readableQuads()) {
       const poster = posters[q.index];
       if (!poster) continue;
       const mx = (q.x0 + q.x1) / 2;
@@ -768,22 +1021,30 @@ function mountSurface(
   }
 
   function centerPoster(index: number) {
-    if (nearestQuad(lastQuads, index, wallWidth, wallHeight)) return;
-    moveTo(focusPosterView(index, offsets, view.zoom), 320);
+    if (nearestQuad(readableQuads(), index, wallWidth, wallHeight)) return;
+    if (layout === "drift") {
+      moveCamera(focusDriftView(index, camera, sequence), 320);
+    } else {
+      moveTo(focusPosterView(index, offsets, view.zoom), 320);
+    }
   }
 
   function openPosterByIndex(index: number, viaKeyboard: boolean) {
     const poster = posters[index];
     if (!poster || !isActive()) return;
     prefetchPreview(poster.preview);
-    const quad = nearestQuad(lastQuads, index, wallWidth, wallHeight);
+    const quad = nearestQuad(readableQuads(), index, wallWidth, wallHeight);
     if (quad) {
       openQuad(quad, viaKeyboard);
       return;
     }
-    view = focusPosterView(index, offsets, view.zoom);
+    if (layout === "drift") {
+      camera = focusDriftView(index, camera, sequence);
+    } else {
+      view = focusPosterView(index, offsets, view.zoom);
+    }
     draw();
-    const centered = nearestQuad(lastQuads, index, wallWidth, wallHeight);
+    const centered = nearestQuad(readableQuads(), index, wallWidth, wallHeight);
     if (centered) {
       openQuad(centered, viaKeyboard);
     } else {
@@ -819,6 +1080,7 @@ function mountSurface(
   wall.addEventListener("pointerleave", leave, { signal });
   window.addEventListener("keydown", keyboard, { signal });
   window.addEventListener("focusin", pauseForDialog, { signal });
+  document.addEventListener("visibilitychange", schedule, { signal });
   const resizeObserver = new ResizeObserver(() => {
     syncSize();
     schedule();
@@ -835,18 +1097,40 @@ function mountSurface(
       measure(index, image.naturalWidth / image.naturalHeight);
     },
     setZoom,
-    stepZoom: (by: number) =>
-      moveTo({ ...view, zoom: clamp(view.zoom + by, 0.7, 1.65) }),
-    reset: () => moveTo(home, 700),
+    setLayout,
+    stepZoom(direction: number) {
+      if (layout === "drift") {
+        moveCamera({ ...camera, z: camera.z + direction * 0.75 }, 700);
+      } else {
+        moveTo({ ...view, zoom: clamp(view.zoom + direction * 0.2, 0.7, 1.65) });
+      }
+    },
+    reset() {
+      if (layout === "wall") {
+        moveTo(home, 700);
+        return;
+      }
+      // After a long trip, skip ahead and only glide the last stretch home.
+      const far = Math.hypot(camera.x, camera.y, camera.z) / 6;
+      if (far > 1) {
+        camera = { x: camera.x / far, y: camera.y / far, z: camera.z / far };
+      }
+      moveCamera(driftHome, 700);
+    },
     stop,
-    syncSize,
+    resume() {
+      syncSize();
+      schedule();
+    },
     getPosterPosition,
     getVisiblePositions,
     getAspect,
     centerPoster,
     openPosterByIndex,
     destroy() {
+      destroyed = true;
       clearTimeout(saveTimer);
+      clearTimeout(fishTimer);
       stop();
       setHover(null);
       cancelAnimationFrame(redraw);
@@ -871,6 +1155,8 @@ export const WallSurface = memo(function WallSurface({
   const activeRef = useRef(active);
   const openRef = useRef(onOpen);
   const [fallbackTiles, setFallbackTiles] = useState<WallTile[] | null>(null);
+  const [layout, setLayout] = useState<Layout>("wall");
+  const layoutRef = useRef(layout);
 
   activeRef.current = active;
   openRef.current = onOpen;
@@ -887,6 +1173,7 @@ export const WallSurface = memo(function WallSurface({
       setFallbackTiles,
     );
     controller.current = surface;
+    surface.setLayout(layoutRef.current, false);
     if (surface.usingWebGL) {
       setFallbackTiles(null);
     }
@@ -898,7 +1185,7 @@ export const WallSurface = memo(function WallSurface({
 
   useLayoutEffect(() => {
     if (!active) controller.current?.stop();
-    else controller.current?.syncSize();
+    else controller.current?.resume();
   }, [active]);
 
   useLayoutEffect(() => {
@@ -924,6 +1211,13 @@ export const WallSurface = memo(function WallSurface({
   );
 
   const isFallback = fallbackTiles !== null;
+  const drifting = layout === "drift" && !isFallback;
+
+  function chooseLayout(next: Layout) {
+    layoutRef.current = next;
+    setLayout(next);
+    controller.current?.setLayout(next);
+  }
 
   return (
     <div
@@ -1028,16 +1322,33 @@ export const WallSurface = memo(function WallSurface({
         )}
       </section>
       <div role="group" aria-label="Wall controls" className={styles.dock}>
+        {!isFallback && (
+          <>
+            {(["wall", "drift"] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                className={styles.layout}
+                aria-pressed={layout === option}
+                onClick={() => chooseLayout(option)}
+              >
+                {option === "wall" ? "Wall" : "Drift"}
+              </button>
+            ))}
+            <span aria-hidden="true" />
+          </>
+        )}
         <button
           type="button"
-          aria-label="Zoom out"
-          onClick={() => controller.current?.stepZoom(-0.2)}
+          aria-label={drifting ? "Fly back" : "Zoom out"}
+          onClick={() => controller.current?.stepZoom(-1)}
         >
           <Minus size={20} />
         </button>
         <input
           ref={slider}
           type="range"
+          hidden={drifting}
           min={70}
           max={165}
           defaultValue={home.zoom * 100}
@@ -1048,8 +1359,8 @@ export const WallSurface = memo(function WallSurface({
         />
         <button
           type="button"
-          aria-label="Zoom in"
-          onClick={() => controller.current?.stepZoom(0.2)}
+          aria-label={drifting ? "Fly forward" : "Zoom in"}
+          onClick={() => controller.current?.stepZoom(1)}
         >
           <Plus size={20} />
         </button>

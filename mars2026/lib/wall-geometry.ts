@@ -26,6 +26,10 @@ export type WallQuad = {
   wL: number;
   wR: number;
   priority: boolean;
+  light?: number; // 0 fades into the background, 1 is full color (default)
+  alpha?: number; // opacity, 1 by default
+  depth?: number; // distance from the drift camera
+  sprite?: "speck" | "fish"; // scenery drawn without a poster
 };
 
 export type QuadRect = {
@@ -143,6 +147,7 @@ export function hitTestQuad(
 ): WallQuad | null {
   for (let i = quads.length - 1; i >= 0; i--) {
     const q = quads[i];
+    if ((q.alpha ?? 1) < 0.5 || (q.light ?? 1) < 0.1) continue;
     if (x < q.x0 || x > q.x1) continue;
     const span = q.x1 - q.x0;
     if (span <= 0) continue;
